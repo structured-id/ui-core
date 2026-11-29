@@ -277,6 +277,21 @@ describe("SettingsPage", () => {
     });
     await flushPromises();
     expect(siteMocks.getSiteInfo).toHaveBeenCalledOnce();
+    // Opened directly, the section asks for its summary and nothing else:
+    // no other setting is read, so none can fail over it.
+    expect(realmMocks.getRealm).not.toHaveBeenCalled();
+    expect(realmMocks.getInstallationAddresses).not.toHaveBeenCalled();
+    expect(keyMocks.listKeys).not.toHaveBeenCalled();
+    expect(securityMocks.getPasswordPolicy).not.toHaveBeenCalled();
+    expect(useSettingsStore().error).toBeNull();
+    // Going on to another section reads the settings, once.
+    (wrapper.vm as unknown as { tab: string }).tab = "general";
+    await flushPromises();
+    expect(realmMocks.getRealm).toHaveBeenCalledOnce();
+    expect(keyMocks.listKeys).toHaveBeenCalledOnce();
+    (wrapper.vm as unknown as { tab: string }).tab = "keys";
+    await flushPromises();
+    expect(realmMocks.getRealm).toHaveBeenCalledOnce();
     const summary = wrapper.get('[data-test="site-summary"]');
     expect(summary.get('[data-test="site-name"]').text()).toBe("Example site");
     expect(summary.get('[data-test="organization-domain"]').text()).toBe(

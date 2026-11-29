@@ -123,12 +123,16 @@ export const consolePages: RouteRecordRaw[] = [
       () => import("#admin/pages/admin/SettingsPage.vue"),
       "Settings",
     ),
-    // The section to open, and the kind of organization a CE installation
-    // serves: the composition says it, never the software's edition.
+    // The section to open, and the kind of organization the composing
+    // application says its installation serves (see `adminRoutes`): this
+    // table names none, so a console that says nothing shows nothing.
     props: (route) => ({
       section:
         typeof route.query.tab === "string" ? route.query.tab : undefined,
-      organizationKind: "Community",
+      organizationKind:
+        typeof route.meta.organizationKind === "string"
+          ? route.meta.organizationKind
+          : undefined,
     }),
   } as RouteRecordRaw,
   page(
@@ -248,6 +252,13 @@ export interface ConsoleExtension {
   pages?: RouteRecordRaw[];
   /** Menu entries after the CE entries, relative to the console's base. */
   nav?: AdminNavLink[];
+  /**
+   * The kind of organization the application's installation serves, shown
+   * with the site summary. The application says it: nothing here derives it
+   * from the software's edition, and an application that says nothing shows
+   * none.
+   */
+  organizationKind?: string;
 }
 
 /**
@@ -263,7 +274,12 @@ export function adminRoutes(
     {
       path: "/",
       component: () => import("#admin/layouts/AdminLayout.vue"),
-      meta: { nav: [...consoleNav, ...(extension.nav ?? [])] },
+      meta: {
+        nav: [...consoleNav, ...(extension.nav ?? [])],
+        ...(extension.organizationKind
+          ? { organizationKind: extension.organizationKind }
+          : {}),
+      },
       children: [...consolePages, ...(extension.pages ?? [])],
     },
     {
@@ -274,4 +290,8 @@ export function adminRoutes(
   ];
 }
 
-export default adminRoutes();
+/**
+ * The CE console's own routes: a CE installation serves its Community
+ * organization.
+ */
+export default adminRoutes({ organizationKind: "Community" });

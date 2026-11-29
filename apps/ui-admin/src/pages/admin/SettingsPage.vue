@@ -2149,7 +2149,15 @@ async function doImport() {
 }
 
 // ── Init ──
-onMounted(async () => {
+// The Organization section reads its own summary and needs none of the
+// settings below: opened directly, it asks for nothing else, so a setting
+// that cannot be read never shows over a summary that was. The settings are
+// read once, when a section that shows them is opened.
+let settingsRead = false;
+
+async function readSettings() {
+  if (settingsRead) return;
+  settingsRead = true;
   await Promise.all([
     store.fetchRealm(),
     store.fetchAddresses(),
@@ -2166,5 +2174,13 @@ onMounted(async () => {
     store.fetchEmailSettings(),
     store.fetchLocalizationSettings(),
   ]);
+}
+
+watch(tab, (section) => {
+  if (section !== "organization") void readSettings();
+});
+
+onMounted(async () => {
+  if (tab.value !== "organization") await readSettings();
 });
 </script>
