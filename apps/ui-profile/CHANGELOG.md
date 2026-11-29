@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/structured-id/ui-core/compare/ui-profile-v0.2.0...ui-profile-v0.2.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **consent:** say what a finished request is ([#193](https://github.com/structured-id/ui-core/issues/193)) ([b28c35e](https://github.com/structured-id/ui-core/commit/b28c35e72e267f25b01d6feaa8692c2eeb681294)), closes [#192](https://github.com/structured-id/ui-core/issues/192)
+* **consent:** show what the application receives ([#189](https://github.com/structured-id/ui-core/issues/189)) ([3c01624](https://github.com/structured-id/ui-core/commit/3c01624c12dc40e1cbf43da68bc4c73588f92aa6)), closes [#188](https://github.com/structured-id/ui-core/issues/188)
+
 ## [0.2.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.1.2...ui-profile-v0.2.0) (2026-11-29)
 
 
