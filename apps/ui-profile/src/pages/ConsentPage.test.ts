@@ -272,6 +272,47 @@ describe("ConsentPage", () => {
     );
   });
 
+  // A request that is finished has no continuation and no review to read:
+  // the page says what its state means instead of a generic refusal. A
+  // completed request issued its one code or delivered its denial, so the
+  // page claims neither; an approved or declined one still has a
+  // continuation and is followed.
+  // Regression (seen in a browser): the page of a completed request said
+  // "You have not given consent to this site."
+  it.each([
+    [4, "already completed"],
+    [5, "has expired"],
+  ])("says what a finished request's state %i means", async (step, told) => {
+    api.getConsent.mockRejectedValue(new Error("NOT_FOUND"));
+    api.getFlowState.mockResolvedValue({ step, continuationUri: "" });
+    const w = mountPage();
+    await flushPromises();
+
+    expect(assign).not.toHaveBeenCalled();
+    expect(w.find("[data-test='consent-finished']").text()).toContain(told);
+    expect(w.findAll("button.action")).toHaveLength(0);
+  });
+
+  // A stale page (a second tab) sends a decision for a request another tab
+  // already completed: it ends on the same statement, never on "the issuer
+  // did not say where to continue".
+  it("ends a decision on a request completed elsewhere with its state", async () => {
+    api.getConsent.mockResolvedValue(REVIEW);
+    api.submitConsent.mockRejectedValue(new Error("FAILED_PRECONDITION"));
+    api.getFlowState.mockResolvedValue({ step: 4, continuationUri: "" });
+    const w = mountPage();
+    await flushPromises();
+    await choose(w, 1, "Don't share");
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+
+    expect(assign).not.toHaveBeenCalled();
+    expect(w.find("[data-test='consent-finished']").text()).toContain(
+      "already completed",
+    );
+    expect(w.text()).not.toContain("did not say where to continue");
+  });
+
   // The page shows what the application receives. A claim it asked for
   // that the profile has no value for is not a row with nothing to choose:
   // one line names what will not be received, by a readable name. The
