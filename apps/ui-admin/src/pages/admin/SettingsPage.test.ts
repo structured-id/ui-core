@@ -302,6 +302,40 @@ describe("SettingsPage", () => {
     );
   });
 
+  // A setting that fails after the administrator moved on to Organization
+  // is not shown over the summary that was read: the settings' progress and
+  // error belong to the sections that show the settings, and are there
+  // again when one of them is opened.
+  it("keeps a late settings failure off the Organization section", async () => {
+    let failRealm: (reason: Error) => void = () => {};
+    realmMocks.getRealm.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        failRealm = reject;
+      }),
+    );
+    const wrapper = mountPage(createPinia(), { organizationKind: "Community" });
+    await flushPromises();
+    const vm = wrapper.vm as unknown as { tab: string };
+
+    vm.tab = "organization";
+    await flushPromises();
+    failRealm(new Error("Auth required"));
+    await flushPromises();
+
+    expect(useSettingsStore().error).toBeTruthy();
+    expect(wrapper.find('[data-test="settings-error"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="settings-progress"]').exists()).toBe(
+      false,
+    );
+    expect(wrapper.get('[data-test="site-name"]').text()).toBe("Example site");
+
+    vm.tab = "general";
+    await flushPromises();
+    expect(wrapper.get('[data-test="settings-error"]').text()).toContain(
+      "Auth required",
+    );
+  });
+
   // The route names the section to open; a name the page does not have
   // opens General.
   it("opens the section the route names", async () => {

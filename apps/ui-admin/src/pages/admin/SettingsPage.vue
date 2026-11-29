@@ -15,13 +15,21 @@
       <q-tab name="import-export" label="Import / Export" />
     </q-tabs>
 
+    <!-- The settings' progress and error belong to the sections that show
+         the settings; the Organization section shows its own. -->
     <q-linear-progress
-      v-if="store.loading"
+      v-if="store.loading && showsSettings"
       indeterminate
       color="primary"
       class="q-mb-md"
+      data-test="settings-progress"
     />
-    <q-banner v-if="store.error" class="bg-negative text-white q-mb-md" rounded>
+    <q-banner
+      v-if="store.error && showsSettings"
+      class="bg-negative text-white q-mb-md"
+      rounded
+      data-test="settings-error"
+    >
       {{ store.error }}
     </q-banner>
 
@@ -1352,6 +1360,8 @@ function sectionOf(name: string | undefined): string {
 const store = useSettingsStore();
 const $q = useQuasar();
 const tab = ref(sectionOf(props.section));
+/** Whether the open section shows the settings this page's store reads. */
+const showsSettings = computed(() => tab.value !== "organization");
 // The route may name another section while the page stays mounted (the
 // Organization entry opened from another settings section).
 watch(
