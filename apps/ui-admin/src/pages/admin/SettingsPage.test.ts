@@ -394,6 +394,30 @@ describe("SettingsPage", () => {
     expect(router.currentRoute.value.query.tab).toBe("organization");
   });
 
+  // An address that names no section opens General, also when the page is
+  // already shown (the Settings entry, or going back): the address decides,
+  // and is not rewritten to say what it already means. Bug prevented: the
+  // Organization section stayed open at the plain Settings address, where a
+  // fresh load shows General, and the other settings were never read.
+  it("opens General when the address stops naming a section", async () => {
+    const router = settingsRouter();
+    await router.push("/settings?tab=organization");
+    const wrapper = mountPage(
+      createPinia(),
+      { section: "organization" },
+      router,
+    );
+    await flushPromises();
+    expect(realmMocks.getRealm).not.toHaveBeenCalled();
+
+    await router.push("/settings");
+    await wrapper.setProps({ section: undefined });
+    await flushPromises();
+    expect((wrapper.vm as unknown as { tab: string }).tab).toBe("general");
+    expect(realmMocks.getRealm).toHaveBeenCalledOnce();
+    expect(router.currentRoute.value.query).toEqual({});
+  });
+
   // Opening Settings without a section names none: the address is left as
   // it was entered.
   it("leaves the address alone until a section is chosen", async () => {

@@ -1364,20 +1364,23 @@ const router = useRouter();
 const tab = ref(sectionOf(props.section));
 /** Whether the open section shows the settings this page's store reads. */
 const showsSettings = computed(() => tab.value !== "organization");
-// The route may name another section while the page stays mounted (the
-// Organization entry opened from another settings section).
+// The address decides the open section while the page stays mounted: an
+// entry that names one (Organization) opens it, and one that names none (the
+// Settings entry, going back) opens General, as a fresh load does.
 watch(
   () => props.section,
   (section) => {
-    if (section) tab.value = sectionOf(section);
+    tab.value = sectionOf(section);
   },
 );
-// The open section is named in the address, so an entry that leads to a
-// section (Organization) opens it again after another one was chosen here:
-// its address then differs from the current one. The rest of the query stays.
+// A section chosen here is named in the address, so an entry that leads to
+// a section opens it again afterwards: its address then differs from the
+// current one. The rest of the query stays, and an address that already
+// means the open section is left as it is.
 watch(tab, (section) => {
   const { query } = router.currentRoute.value;
-  if (query.tab !== section) {
+  const named = typeof query.tab === "string" ? query.tab : undefined;
+  if (sectionOf(named) !== section) {
     void router.replace({ query: { ...query, tab: section } });
   }
 });
