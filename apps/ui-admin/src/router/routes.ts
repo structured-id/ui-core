@@ -1,4 +1,4 @@
-import type { RouteRecordRaw } from "vue-router";
+import type { RouteLocationNormalized, RouteRecordRaw } from "vue-router";
 import { consoleNav, type AdminNavLink } from "#admin/navigation";
 
 type Page = () => Promise<unknown>;
@@ -126,7 +126,7 @@ export const consolePages: RouteRecordRaw[] = [
     // The section to open, and the kind of organization the composing
     // application says its installation serves (see `adminRoutes`): this
     // table names none, so a console that says nothing shows nothing.
-    props: (route) => ({
+    props: (route: RouteLocationNormalized) => ({
       section:
         typeof route.query.tab === "string" ? route.query.tab : undefined,
       organizationKind:
