@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.1.2...ui-profile-v0.2.0) (2026-11-29)
+
+
+### Features
+
+* **admin:** show the site summary in settings ([#185](https://github.com/structured-id/ui-core/issues/185)) ([bc4fdaf](https://github.com/structured-id/ui-core/commit/bc4fdafda9e3a7f3d646c90ce7c22dc646069082)), closes [#184](https://github.com/structured-id/ui-core/issues/184)
+
 ## [0.1.2](https://github.com/structured-id/ui-core/compare/ui-profile-v0.1.1...ui-profile-v0.1.2) (2026-11-27)
 
 
