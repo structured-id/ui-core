@@ -1139,12 +1139,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@structured-id/ids@npm:^0.11.0":
-  version: 0.11.0
-  resolution: "@structured-id/ids@npm:0.11.0"
+"@structured-id/ids@npm:^0.12.0":
+  version: 0.12.0
+  resolution: "@structured-id/ids@npm:0.12.0"
   dependencies:
     "@protobuf-ts/runtime": "npm:^2.11.1"
-  checksum: 10c0/d8f1e6698b9d0d582911efddc8f437a6b388e5bc58674e0d9aa6c83762c5e57609f059f21c87cb9cc198f57610b51e42c56b06cdc2d089f2f2728b5ab414dbf8
+  checksum: 10c0/7e46c661063f75c78479586a371ec9c84b182aa0e447719a884eb4d987c512e030880b45c438a8aa701e0d7eaedd2064dc0fc1800c8ed8bd653f31ea15a92135
   languageName: node
   linkType: hard
 
@@ -1158,14 +1158,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@structured-id/proto@npm:^0.23.0":
-  version: 0.23.0
-  resolution: "@structured-id/proto@npm:0.23.0"
+"@structured-id/proto@npm:^0.26.0":
+  version: 0.26.0
+  resolution: "@structured-id/proto@npm:0.26.0"
   dependencies:
     "@protobuf-ts/runtime": "npm:^2.11.1"
     "@protobuf-ts/runtime-rpc": "npm:^2.11.1"
-    "@structured-id/ids": "npm:^0.11.0"
-  checksum: 10c0/a508274444d4924f2b92bce1f12f120997534c518e346475542cd811c8cfc16e2682df1e92245ed82c5d6a4a323152e5822d8db7e6fa028ecb48c67cc8502368
+    "@structured-id/ids": "npm:^0.12.0"
+  checksum: 10c0/901ca85199215c36a0c8165fa07780f7d9afb286d607b0cd553131b7c013e54208fa71a832d537158d60ab8e6243707dc746298b269ca537c8fbcccfa6dea620
   languageName: node
   linkType: hard
 
@@ -1178,8 +1178,8 @@ __metadata:
     "@protobuf-ts/runtime-rpc": "npm:^2.11.1"
     "@quasar/app-vite": "npm:^3.10.4"
     "@quasar/extras": "npm:^2.1.0"
-    "@structured-id/ids": "npm:^0.11.0"
-    "@structured-id/proto": "npm:^0.23.0"
+    "@structured-id/ids": "npm:^0.12.0"
+    "@structured-id/proto": "npm:^0.26.0"
     "@structured-id/ui-core": "workspace:^"
     "@types/node": "npm:^26.6.6"
     "@typescript/native": "npm:typescript@^7.0.2"
@@ -1216,8 +1216,8 @@ __metadata:
     "@protobuf-ts/grpcweb-transport": "npm:^2.11.1"
     "@protobuf-ts/runtime": "npm:^2.11.1"
     "@protobuf-ts/runtime-rpc": "npm:^2.11.1"
-    "@structured-id/ids": "npm:^0.11.0"
-    "@structured-id/proto": "npm:^0.23.0"
+    "@structured-id/ids": "npm:^0.12.0"
+    "@structured-id/proto": "npm:^0.26.0"
     "@structured-world/structured-email-address-ts": "npm:^0.0.22"
     "@structured-world/structured-public-domains": "npm:0.0.x"
     "@types/node": "npm:^26"
@@ -1260,9 +1260,9 @@ __metadata:
     "@protobuf-ts/runtime-rpc": "npm:^2.11.1"
     "@quasar/app-vite": "npm:^3.10.4"
     "@quasar/extras": "npm:^2.1.0"
-    "@structured-id/ids": "npm:^0.11.0"
+    "@structured-id/ids": "npm:^0.12.0"
     "@structured-id/opaque": "npm:^2.2.1"
-    "@structured-id/proto": "npm:^0.23.0"
+    "@structured-id/proto": "npm:^0.26.0"
     "@structured-id/ui-core": "workspace:^"
     "@types/node": "npm:^26.6.6"
     "@typescript/native": "npm:typescript@^7.0.2"

@@ -1,4 +1,4 @@
-import type { RouteRecordRaw } from "vue-router";
+import type { RouteLocationNormalized, RouteRecordRaw } from "vue-router";
 import { consoleNav, type AdminNavLink } from "#admin/navigation";
 
 type Page = () => Promise<unknown>;
@@ -116,12 +116,25 @@ export const consolePages: RouteRecordRaw[] = [
     () => import("#admin/pages/admin/ServiceAccountDetailPage.vue"),
     "Service Account Detail",
   ),
-  page(
-    "settings",
-    "admin-settings",
-    () => import("#admin/pages/admin/SettingsPage.vue"),
-    "Settings",
-  ),
+  {
+    ...page(
+      "settings",
+      "admin-settings",
+      () => import("#admin/pages/admin/SettingsPage.vue"),
+      "Settings",
+    ),
+    // The section to open, and the kind of organization the composing
+    // application says its installation serves (see `adminRoutes`): this
+    // table names none, so a console that says nothing shows nothing.
+    props: (route: RouteLocationNormalized) => ({
+      section:
+        typeof route.query.tab === "string" ? route.query.tab : undefined,
+      organizationKind:
+        typeof route.meta.organizationKind === "string"
+          ? route.meta.organizationKind
+          : undefined,
+    }),
+  } as RouteRecordRaw,
   page(
     "flows",
     "admin-flows",
@@ -206,12 +219,13 @@ export const consolePages: RouteRecordRaw[] = [
     () => import("#admin/pages/admin/ProfileSchemaPage.vue"),
     "User Profile Schema",
   ),
-  page(
-    "organization",
-    "admin-organization",
-    () => import("#admin/pages/admin/OrganizationsPage.vue"),
-    "Organization",
-  ),
+  // The site summary is a section of Settings; its own entry opens it there,
+  // relative to the console's base like every other route.
+  {
+    path: "organization",
+    name: "admin-organization",
+    redirect: { name: "admin-settings", query: { tab: "organization" } },
+  },
   page(
     "analytics",
     "admin-analytics",
@@ -238,6 +252,13 @@ export interface ConsoleExtension {
   pages?: RouteRecordRaw[];
   /** Menu entries after the CE entries, relative to the console's base. */
   nav?: AdminNavLink[];
+  /**
+   * The kind of organization the application's installation serves, shown
+   * with the site summary. The application says it: nothing here derives it
+   * from the software's edition, and an application that says nothing shows
+   * none.
+   */
+  organizationKind?: string;
 }
 
 /**
@@ -253,7 +274,12 @@ export function adminRoutes(
     {
       path: "/",
       component: () => import("#admin/layouts/AdminLayout.vue"),
-      meta: { nav: [...consoleNav, ...(extension.nav ?? [])] },
+      meta: {
+        nav: [...consoleNav, ...(extension.nav ?? [])],
+        ...(extension.organizationKind
+          ? { organizationKind: extension.organizationKind }
+          : {}),
+      },
       children: [...consolePages, ...(extension.pages ?? [])],
     },
     {
@@ -264,4 +290,8 @@ export function adminRoutes(
   ];
 }
 
-export default adminRoutes();
+/**
+ * The CE console's own routes: a CE installation serves its Community
+ * organization.
+ */
+export default adminRoutes({ organizationKind: "Community" });

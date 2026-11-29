@@ -4,6 +4,7 @@
 
     <q-tabs v-model="tab" dense align="left" class="q-mb-lg" narrow-indicator>
       <q-tab name="general" label="General" />
+      <q-tab name="organization" label="Organization" />
       <q-tab name="login" label="Login" />
       <q-tab name="email" label="Email" />
       <q-tab name="branding" label="Branding" />
@@ -14,13 +15,21 @@
       <q-tab name="import-export" label="Import / Export" />
     </q-tabs>
 
+    <!-- The settings' progress and error belong to the sections that show
+         the settings; the Organization section shows its own. -->
     <q-linear-progress
-      v-if="store.loading"
+      v-if="store.loading && showsSettings"
       indeterminate
       color="primary"
       class="q-mb-md"
+      data-test="settings-progress"
     />
-    <q-banner v-if="store.error" class="bg-negative text-white q-mb-md" rounded>
+    <q-banner
+      v-if="store.error && showsSettings"
+      class="bg-negative text-white q-mb-md"
+      rounded
+      data-test="settings-error"
+    >
       {{ store.error }}
     </q-banner>
 
@@ -214,6 +223,11 @@
             </q-card>
           </div>
         </div>
+      </q-tab-panel>
+
+      <!-- ══════════════════════════════════════════ Organization ══════ -->
+      <q-tab-panel name="organization" class="q-pa-none">
+        <SiteSummary :organization-kind="organizationKind" />
       </q-tab-panel>
 
       <!-- ══════════════════════════════════════════ Login ══════ -->
@@ -1283,7 +1297,9 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from "vue";
 import { useQuasar } from "quasar";
+import { useRouter } from "vue-router";
 import { useSettingsStore } from "#admin/stores/settings";
+import SiteSummary from "#admin/components/SiteSummary.vue";
 import {
   narrows as scopeNarrows,
   type SessionScope,
@@ -1317,9 +1333,57 @@ import {
   importConflictStrategyLabel,
 } from "#admin/composables/useEnumLabels";
 
+const props = defineProps<{
+  /** The section to open first, as the route names it. */
+  section?: string;
+  /** The kind of organization this installation serves, from its composition. */
+  organizationKind?: string;
+}>();
+
+const SECTIONS = [
+  "general",
+  "organization",
+  "login",
+  "email",
+  "branding",
+  "localization",
+  "keys",
+  "security",
+  "sessions",
+  "import-export",
+];
+
+/** The section `name` opens: itself when the page has it, else General. */
+function sectionOf(name: string | undefined): string {
+  return name && SECTIONS.includes(name) ? name : "general";
+}
+
 const store = useSettingsStore();
 const $q = useQuasar();
-const tab = ref("general");
+const router = useRouter();
+const tab = ref(sectionOf(props.section));
+/** Whether the open section shows the settings this page's store reads. */
+const showsSettings = computed(() => tab.value !== "organization");
+// The address decides the open section while the page stays mounted: an
+// entry that names one (Organization) opens it, and one that names none (the
+// Settings entry, going back) opens General, as a fresh load does.
+watch(
+  () => props.section,
+  (section) => {
+    tab.value = sectionOf(section);
+  },
+);
+// A section chosen here is named in the address, so an entry that leads to
+// a section opens it again afterwards: its address then differs from the
+// current one. The rest of the query stays, and an address that already
+// means the open section is left as it is.
+watch(tab, (section) => {
+  const { query } = router.currentRoute.value;
+  const named = typeof query.tab === "string" ? query.tab : undefined;
+  if (sectionOf(named) !== section) {
+    void router.replace({ query: { ...query, tab: section } });
+  }
+});
 
 // ── Realm form ──
 const realmForm = ref<{
@@ -2109,7 +2173,15 @@ async function doImport() {
 }
 
 // ── Init ──
-onMounted(async () => {
+// The Organization section reads its own summary and needs none of the
+// settings below: opened directly, it asks for nothing else, so a setting
+// that cannot be read never shows over a summary that was. The settings are
+// read once, when a section that shows them is opened.
+let settingsRead = false;
+
+async function readSettings() {
+  if (settingsRead) return;
+  settingsRead = true;
   await Promise.all([
     store.fetchRealm(),
     store.fetchAddresses(),
@@ -2126,5 +2198,13 @@ onMounted(async () => {
     store.fetchEmailSettings(),
     store.fetchLocalizationSettings(),
   ]);
+}
+
+watch(tab, (section) => {
+  if (section !== "organization") void readSettings();
+});
+
+onMounted(async () => {
+  if (tab.value !== "organization") await readSettings();
 });
 </script>

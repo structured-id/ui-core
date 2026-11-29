@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { adminRoutes, consolePages } from "./routes";
+import {
+  createMemoryHistory,
+  createRouter,
+  type RouteRecordRaw,
+} from "vue-router";
+import ceRoutes, { adminRoutes, consolePages } from "./routes";
 import { consoleNav } from "#admin/navigation";
 
 describe("adminRoutes", () => {
@@ -39,6 +44,57 @@ describe("adminRoutes", () => {
     ];
     // `/admin-roles` is a page, not the prefix.
     expect(paths.filter((p) => /^\/admin(\/|$)/.test(p))).toEqual([]);
+  });
+});
+
+describe("the site summary's routes", () => {
+  /** The props the Settings page gets at `path` in a router over `routes`. */
+  async function settingsProps(routes: RouteRecordRaw[], path: string) {
+    const router = createRouter({ history: createMemoryHistory(), routes });
+    await router.push(path);
+    const route = router.currentRoute.value;
+    expect(route.name).toBe("admin-settings");
+    const record = route.matched.find((r) => r.name === "admin-settings");
+    const props = record?.props.default;
+    if (typeof props !== "function") throw new Error("Settings takes props");
+    return props(route);
+  }
+
+  // The CE console, built as its own application builds it, says its
+  // installation serves a Community organization. An extended console built
+  // as it builds its router (pages and menu entries, nothing else) names no
+  // kind: the shared table gives it none, whatever its edition.
+  it("names the organization's kind only where the application says it", async () => {
+    expect(await settingsProps(ceRoutes, "/settings")).toEqual({
+      section: undefined,
+      organizationKind: "Community",
+    });
+    const extended = adminRoutes({
+      pages: [
+        {
+          path: "ldap",
+          name: "admin-ldap",
+          component: () => Promise.resolve({}),
+        },
+      ],
+      nav: [{ to: "/ldap", icon: "sym_o_lan", label: "LDAP" }],
+    });
+    expect(await settingsProps(extended, "/settings")).toEqual({
+      section: undefined,
+      organizationKind: undefined,
+    });
+  });
+
+  // The Organization entry opens the summary's section of Settings, in the
+  // console's own base; Settings opens the section its address names.
+  it("opens the Organization entry as a section of Settings", async () => {
+    expect(await settingsProps(ceRoutes, "/organization")).toEqual({
+      section: "organization",
+      organizationKind: "Community",
+    });
+    expect((await settingsProps(ceRoutes, "/settings?tab=keys")).section).toBe(
+      "keys",
+    );
   });
 });
 

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
+import { createMemoryHistory, createRouter } from "vue-router";
 import { PasswordPolicyRuleType } from "@structured-id/proto/sid/v1/admin/security";
 
 // Hoisted mocks — settings uses 4 different gRPC clients
@@ -195,7 +196,36 @@ vi.mock("@structured-id/proto/sid/v1/admin/security.client", () => ({
   },
 }));
 
+// The Organization section reads the site summary.
+const siteMocks = vi.hoisted(() => ({
+  getSiteInfo: vi.fn().mockResolvedValue({
+    response: {
+      siteName: "Example site",
+      version: "1.2.3",
+      primaryDomain: "id.sid.example.com",
+      adminContact: "",
+      edition: "CE",
+      organizationId: { value: new Uint8Array(16) },
+      stats: {
+        totalUsers: 1n,
+        activeSessions: 0n,
+        applicationsCount: 0n,
+        externalUsers: 0n,
+      },
+    },
+  }),
+  updateSiteName: vi.fn(),
+}));
+
+vi.mock("@structured-id/proto/sid/v1/admin/organizations.client", () => ({
+  SiteServiceClient: class {
+    getSiteInfo = siteMocks.getSiteInfo;
+    updateSiteName = siteMocks.updateSiteName;
+  },
+}));
+
 vi.mock("quasar", () => ({
+  copyToClipboard: vi.fn(),
   useQuasar: () => ({ notify: vi.fn() }),
 }));
 
@@ -203,10 +233,24 @@ import SettingsPage from "./SettingsPage.vue";
 import { useSettingsStore } from "#admin/stores/settings";
 import { quasarStubs } from "#admin/test-utils/quasar-stubs";
 
-function mountPage(pinia = createPinia()) {
+/** A router for the address the settings page is shown at. */
+function settingsRouter() {
+  return createRouter({
+    history: createMemoryHistory(),
+    // Every address matches, the initial one included.
+    routes: [{ path: "/:address(.*)*", component: { render: () => null } }],
+  });
+}
+
+function mountPage(
+  pinia = createPinia(),
+  props: { section?: string; organizationKind?: string } = {},
+  router = settingsRouter(),
+) {
   return mount(SettingsPage, {
+    props,
     global: {
-      plugins: [pinia],
+      plugins: [pinia, router],
       stubs: quasarStubs,
     },
   });
@@ -235,11 +279,161 @@ describe("SettingsPage", () => {
     expect(securityMocks.getBruteForceConfig).toHaveBeenCalledOnce();
   });
 
-  it("renders all 9 tab labels", async () => {
+  // The site summary is a section of Settings: it shows the installation's
+  // organization and the kind the composition names for it.
+  it("shows the site summary in its Organization section", async () => {
+    const wrapper = mountPage(createPinia(), {
+      section: "organization",
+      organizationKind: "Community",
+    });
+    await flushPromises();
+    expect(siteMocks.getSiteInfo).toHaveBeenCalledOnce();
+    // Opened directly, the section asks for its summary and nothing else:
+    // no other setting is read, so none can fail over it.
+    expect(realmMocks.getRealm).not.toHaveBeenCalled();
+    expect(realmMocks.getInstallationAddresses).not.toHaveBeenCalled();
+    expect(keyMocks.listKeys).not.toHaveBeenCalled();
+    expect(securityMocks.getPasswordPolicy).not.toHaveBeenCalled();
+    expect(useSettingsStore().error).toBeNull();
+    // Going on to another section reads the settings, once.
+    (wrapper.vm as unknown as { tab: string }).tab = "general";
+    await flushPromises();
+    expect(realmMocks.getRealm).toHaveBeenCalledOnce();
+    expect(keyMocks.listKeys).toHaveBeenCalledOnce();
+    (wrapper.vm as unknown as { tab: string }).tab = "keys";
+    await flushPromises();
+    expect(realmMocks.getRealm).toHaveBeenCalledOnce();
+    const summary = wrapper.get('[data-test="site-summary"]');
+    expect(summary.get('[data-test="site-name"]').text()).toBe("Example site");
+    expect(summary.get('[data-test="organization-domain"]').text()).toBe(
+      "id.sid.example.com",
+    );
+    expect(summary.get('[data-test="organization-kind"]').text()).toBe(
+      "Community",
+    );
+  });
+
+  // A setting that fails after the administrator moved on to Organization
+  // is not shown over the summary that was read: the settings' progress and
+  // error belong to the sections that show the settings, and are there
+  // again when one of them is opened.
+  it("keeps a late settings failure off the Organization section", async () => {
+    let failRealm: (reason: Error) => void = () => {};
+    realmMocks.getRealm.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        failRealm = reject;
+      }),
+    );
+    const wrapper = mountPage(createPinia(), { organizationKind: "Community" });
+    await flushPromises();
+    const vm = wrapper.vm as unknown as { tab: string };
+
+    vm.tab = "organization";
+    await flushPromises();
+    failRealm(new Error("Auth required"));
+    await flushPromises();
+
+    expect(useSettingsStore().error).toBeTruthy();
+    expect(wrapper.find('[data-test="settings-error"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="settings-progress"]').exists()).toBe(
+      false,
+    );
+    expect(wrapper.get('[data-test="site-name"]').text()).toBe("Example site");
+
+    vm.tab = "general";
+    await flushPromises();
+    expect(wrapper.get('[data-test="settings-error"]').text()).toContain(
+      "Auth required",
+    );
+  });
+
+  // The route names the section to open; a name the page does not have
+  // opens General.
+  it("opens the section the route names", async () => {
+    const named = mountPage(createPinia(), { section: "organization" });
+    await flushPromises();
+    expect((named.vm as unknown as { tab: string }).tab).toBe("organization");
+    const unknown = mountPage(createPinia(), { section: "nowhere" });
+    await flushPromises();
+    expect((unknown.vm as unknown as { tab: string }).tab).toBe("general");
+    await unknown.setProps({ section: "organization" });
+    expect((unknown.vm as unknown as { tab: string }).tab).toBe("organization");
+  });
+
+  // The open section is named in the address: after the Organization entry
+  // opened its section and the administrator chose another one, the entry
+  // leads to an address that differs from the current one, so it opens the
+  // summary again. Bug prevented: the address kept naming Organization, the
+  // entry navigated to the same address, and nothing reopened the section.
+  it("names the chosen section in the address", async () => {
+    const router = settingsRouter();
+    await router.push("/settings?tab=organization&other=kept");
+    const wrapper = mountPage(
+      createPinia(),
+      { section: "organization" },
+      router,
+    );
+    await flushPromises();
+    const vm = wrapper.vm as unknown as { tab: string };
+
+    vm.tab = "general";
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({
+      tab: "general",
+      other: "kept",
+    });
+
+    // The route hands the page the section its address names.
+    await wrapper.setProps({ section: "general" });
+
+    // The entry's address now differs, and the section it names is opened.
+    await router.push("/settings?tab=organization");
+    await wrapper.setProps({ section: "organization" });
+    await flushPromises();
+    expect(vm.tab).toBe("organization");
+    expect(router.currentRoute.value.query.tab).toBe("organization");
+  });
+
+  // An address that names no section opens General, also when the page is
+  // already shown (the Settings entry, or going back): the address decides,
+  // and is not rewritten to say what it already means. Bug prevented: the
+  // Organization section stayed open at the plain Settings address, where a
+  // fresh load shows General, and the other settings were never read.
+  it("opens General when the address stops naming a section", async () => {
+    const router = settingsRouter();
+    await router.push("/settings?tab=organization");
+    const wrapper = mountPage(
+      createPinia(),
+      { section: "organization" },
+      router,
+    );
+    await flushPromises();
+    expect(realmMocks.getRealm).not.toHaveBeenCalled();
+
+    await router.push("/settings");
+    await wrapper.setProps({ section: undefined });
+    await flushPromises();
+    expect((wrapper.vm as unknown as { tab: string }).tab).toBe("general");
+    expect(realmMocks.getRealm).toHaveBeenCalledOnce();
+    expect(router.currentRoute.value.query).toEqual({});
+  });
+
+  // Opening Settings without a section names none: the address is left as
+  // it was entered.
+  it("leaves the address alone until a section is chosen", async () => {
+    const router = settingsRouter();
+    await router.push("/settings");
+    mountPage(createPinia(), {}, router);
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({});
+  });
+
+  it("renders all 10 tab labels", async () => {
     const wrapper = mountPage();
     await flushPromises();
     const tabNames = [
       "General",
+      "Organization",
       "Login",
       "Email",
       "Branding",
