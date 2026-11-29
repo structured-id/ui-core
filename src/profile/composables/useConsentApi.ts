@@ -19,6 +19,7 @@ import {
   type ConsentDetails,
   type FlowState,
 } from "@structured-id/proto/sid/v1/authn/auth_flow";
+import { ClaimRequestLevel } from "@structured-id/proto/sid/v1/common/claims";
 
 function client(): AuthFlowServiceClient {
   return new AuthFlowServiceClient(getTransport());
@@ -26,6 +27,73 @@ function client(): AuthFlowServiceClient {
 
 export { AuthorizationStep, ClaimSharing, ConsentDecision };
 export type { ClaimChoice, ConsentClaim, ConsentDetails, FlowState };
+
+export { ClaimRequestLevel };
+
+/** A review as a page shows it; every reviewed claim is in exactly one part. */
+export interface ConsentReviewParts {
+  /** Claims approving can share: the profile holds a value for each. */
+  offered: ConsentClaim[];
+  /**
+   * Claims the client asked for, can do without, and will not receive: the
+   * profile holds no value. Not sharing them is no refusal.
+   */
+  absent: ConsentClaim[];
+  /**
+   * Claims the client requires that the profile holds no value for: no
+   * approval of this review can complete the authorization.
+   */
+  requiredMissing: ConsentClaim[];
+}
+
+/** `review`'s claims by what a decision can do with each, in review order. */
+export function consentReviewParts(review: ConsentDetails): ConsentReviewParts {
+  const parts: ConsentReviewParts = {
+    offered: [],
+    absent: [],
+    requiredMissing: [],
+  };
+  for (const claim of review.claims) {
+    if (claim.value !== undefined) parts.offered.push(claim);
+    else if (claim.level === ClaimRequestLevel.REQUIRED)
+      parts.requiredMissing.push(claim);
+    else parts.absent.push(claim);
+  }
+  return parts;
+}
+
+/** Display names of the standard claims (OIDC Core 1.0 §5.1). */
+const CLAIM_LABELS: Record<string, string> = {
+  name: "Name",
+  given_name: "First name",
+  family_name: "Last name",
+  middle_name: "Middle name",
+  preferred_username: "Username",
+  email: "Email",
+  phone_number: "Phone",
+};
+
+/** How claim `name` is shown to the user; an unknown claim keeps its name. */
+export function consentClaimLabel(name: string): string {
+  return CLAIM_LABELS[name] ?? name;
+}
+
+/**
+ * What choosing `sharing` for a claim means, as the user reads it: the value
+ * now, or the value now and its later changes.
+ */
+export function consentSharingLabel(sharing: ClaimSharing): string {
+  switch (sharing) {
+    case ClaimSharing.NONE:
+      return "Don't share";
+    case ClaimSharing.STATIC:
+      return "Share once";
+    case ClaimSharing.SUBSCRIBED:
+      return "Share and keep updated";
+    default:
+      return "";
+  }
+}
 
 /** The wire operation id of `reference`, the page's `operation` query value. */
 function operationId(reference: string) {

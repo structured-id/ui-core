@@ -2,11 +2,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { AuthorizationOperationId } from "@structured-id/ids";
 import {
   AuthorizationStep,
+  ClaimRequestLevel,
   ClaimSharing,
   ConsentDecision,
+  consentClaimLabel,
+  consentReviewParts,
+  consentSharingLabel,
   getConsent,
   getFlowState,
   submitConsent,
+  type ConsentClaim,
   type ConsentDetails,
 } from "./useConsentApi";
 
@@ -116,5 +121,60 @@ describe("useConsentApi", () => {
   it("propagates gRPC errors", async () => {
     mockGetConsent.mockRejectedValue(new Error("NOT_FOUND"));
     await expect(getConsent(REFERENCE)).rejects.toThrow("NOT_FOUND");
+  });
+
+  // A review is read once into what a page shows: the claims approving can
+  // share (the profile has a value), the claims asked for that will not be
+  // received, and the required claims the profile lacks, which no approval
+  // can satisfy. Every reviewed claim is in exactly one of them, in order.
+  // Regression: pages listed a claim without a value as a row with nothing
+  // to choose, and a missing required claim looked like an optional one.
+  it("reads a review into what can be shared, what is absent and what is required and missing", () => {
+    const claim = (
+      name: string,
+      level: ClaimRequestLevel,
+      value?: string,
+    ): ConsentClaim => ({
+      name,
+      level,
+      allowed:
+        value === undefined ? [ClaimSharing.NONE] : [ClaimSharing.STATIC],
+      type: 0,
+      value,
+    });
+    const details = review();
+    details.claims = [
+      claim("email", ClaimRequestLevel.REQUIRED, "alice@sid.example.com"),
+      claim("given_name", ClaimRequestLevel.OPTIONAL),
+      claim("phone_number", ClaimRequestLevel.REQUIRED),
+      claim("name", ClaimRequestLevel.OPTIONAL, "Alice"),
+      claim("department", ClaimRequestLevel.DEMANDED),
+    ];
+
+    const parts = consentReviewParts(details);
+
+    const names = (claims: ConsentClaim[]) => claims.map((c) => c.name);
+    expect(names(parts.offered)).toEqual(["email", "name"]);
+    expect(names(parts.absent)).toEqual(["given_name", "department"]);
+    expect(names(parts.requiredMissing)).toEqual(["phone_number"]);
+  });
+
+  // A standard claim is shown by a name the user reads; a claim this
+  // library does not know keeps the name the application registered.
+  it("names the standard claims for display", () => {
+    expect(consentClaimLabel("given_name")).toBe("First name");
+    expect(consentClaimLabel("preferred_username")).toBe("Username");
+    expect(consentClaimLabel("email")).toBe("Email");
+    expect(consentClaimLabel("department")).toBe("department");
+  });
+
+  // Each sharing is named by what it does, so a page never shares a claim
+  // without saying whether the application also gets its later changes.
+  it("names each sharing by what it means", () => {
+    expect(consentSharingLabel(ClaimSharing.NONE)).toBe("Don't share");
+    expect(consentSharingLabel(ClaimSharing.STATIC)).toBe("Share once");
+    expect(consentSharingLabel(ClaimSharing.SUBSCRIBED)).toBe(
+      "Share and keep updated",
+    );
   });
 });

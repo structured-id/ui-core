@@ -13,13 +13,23 @@ const { SHARING, DECISION } = vi.hoisted(() => ({
   DECISION: { UNSPECIFIED: 0, APPROVE: 1, DENY: 2 },
 }));
 
-vi.mock("@structured-id/ui-core/profile", () => ({
-  ClaimSharing: SHARING,
-  ConsentDecision: DECISION,
-  getConsent: api.getConsent,
-  getFlowState: api.getFlowState,
-  submitConsent: api.submitConsent,
-}));
+vi.mock("@structured-id/ui-core/profile", async () => {
+  // The review reading and the names shown are the library's own.
+  const consent = await vi.importActual<
+    typeof import("../../../../src/profile/composables/useConsentApi")
+  >("../../../../src/profile/composables/useConsentApi");
+  return {
+    ClaimSharing: SHARING,
+    ConsentDecision: DECISION,
+    AuthorizationStep: consent.AuthorizationStep,
+    consentClaimLabel: consent.consentClaimLabel,
+    consentReviewParts: consent.consentReviewParts,
+    consentSharingLabel: consent.consentSharingLabel,
+    getConsent: api.getConsent,
+    getFlowState: api.getFlowState,
+    submitConsent: api.submitConsent,
+  };
+});
 
 vi.mock("@structured-id/ui-core", () => ({
   refusalMessage: (_e: unknown, fallback: string) => fallback,
@@ -32,6 +42,31 @@ import ConsentPage from "./ConsentPage.vue";
 
 const OPERATION = "0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d9e";
 
+// Required, only subscribed sharing allowed.
+const EMAIL = {
+  name: "email",
+  level: 1,
+  allowed: [SHARING.SUBSCRIBED],
+  type: 0,
+  value: "alice@sid.example.com",
+};
+// Optional, the value once or not at all.
+const PHONE = {
+  name: "phone_number",
+  level: 3,
+  allowed: [SHARING.NONE, SHARING.STATIC],
+  type: 0,
+  value: "+15550100",
+};
+// Optional, the value once or with its later changes.
+const NAME = {
+  name: "name",
+  level: 3,
+  allowed: [SHARING.NONE, SHARING.STATIC, SHARING.SUBSCRIBED],
+  type: 0,
+  value: "Alice",
+};
+
 const REVIEW = {
   operationId: { value: new Uint8Array(16) },
   revision: 3n,
@@ -42,18 +77,13 @@ const REVIEW = {
   resource: "",
   scopes: ["openid"],
   identityDisplayName: "alice",
-  claims: [
-    // Required, only subscribed sharing allowed.
-    { name: "email", level: 1, allowed: [SHARING.SUBSCRIBED], type: 0 },
-    // Optional, static allowed.
-    {
-      name: "phone",
-      level: 2,
-      allowed: [SHARING.NONE, SHARING.STATIC],
-      type: 0,
-    },
-  ],
+  claims: [EMAIL, PHONE],
 };
+
+/** A claim the profile has no value for: only not sharing it is allowed. */
+function missing(name: string, level: number) {
+  return { name, level, allowed: [SHARING.NONE], type: 0 };
+}
 
 const assign = vi.fn();
 
@@ -66,26 +96,47 @@ function mountPage() {
         QCardSection: { template: "<div><slot /></div>" },
         QCardActions: { template: "<div><slot /></div>" },
         QList: { template: "<div><slot /></div>" },
-        QItem: { template: "<div><slot /></div>" },
+        QItem: { template: "<div class='claim'><slot /></div>" },
         QItemSection: { template: "<div><slot /></div>" },
         QItemLabel: { template: "<div><slot /></div>" },
         QChip: { template: "<span><slot /></span>" },
         QSkeleton: true,
-        QBanner: { template: "<div class='banner'><slot /></div>" },
-        QToggle: {
-          props: ["modelValue", "disable"],
+        QBanner: {
+          template: "<div class='banner'><slot /><slot name='action' /></div>",
+        },
+        // One button per offered sharing; clicking it chooses that sharing.
+        QOptionGroup: {
+          props: ["modelValue", "options"],
           emits: ["update:modelValue"],
           template:
-            "<input type='checkbox' :checked='modelValue' :disabled='disable' @change=\"$emit('update:modelValue', $event.target.checked)\" />",
+            "<div class='options'><button v-for='o in options' :key='o.value' class='option' :data-chosen='o.value === modelValue' @click=\"$emit('update:modelValue', o.value)\">{{ o.label }}</button></div>",
         },
         QBtn: {
-          props: ["label"],
+          props: ["label", "disable"],
           emits: ["click"],
-          template: "<button @click=\"$emit('click')\">{{ label }}</button>",
+          template:
+            "<button class='action' :disabled='disable' @click=\"$emit('click')\">{{ label }}</button>",
         },
       },
     },
   });
+}
+
+type Page = ReturnType<typeof mountPage>;
+
+function action(w: Page, label: string) {
+  return w.findAll("button.action").find((b) => b.text() === label)!;
+}
+
+/** The sharing options the page offers for the `n`th listed claim. */
+function options(w: Page, n: number) {
+  return w.findAll(".claim")[n].findAll(".option");
+}
+
+async function choose(w: Page, n: number, label: string) {
+  await options(w, n)
+    .find((o) => o.text() === label)!
+    .trigger("click");
 }
 
 describe("ConsentPage", () => {
@@ -98,10 +149,11 @@ describe("ConsentPage", () => {
     });
   });
 
-  // An approval sends one choice per reviewed claim: a shared claim with the
-  // sharing it allows (static preferred), a declined optional one as none;
-  // then the browser follows the issuer's continuation.
-  it("approves with one choice per claim and continues", async () => {
+  // An approval names the sharing the user saw and chose for every claim
+  // with a value: a claim with one allowed sharing has it chosen already,
+  // one with several stays undecided until the user picks, and Allow waits
+  // for it. Then the browser follows the issuer's continuation.
+  it("approves with the sharing chosen for each claim and continues", async () => {
     api.getConsent.mockResolvedValue(REVIEW);
     api.submitConsent.mockResolvedValue({
       step: 2,
@@ -110,29 +162,80 @@ describe("ConsentPage", () => {
     const w = mountPage();
     await flushPromises();
 
-    await w.findAll("input")[1].setValue(false);
-    await w
-      .findAll("button")
-      .find((b) => b.text() === "Allow")!
-      .trigger("click");
+    expect(action(w, "Allow").attributes("disabled")).toBeDefined();
+    await choose(w, 1, "Don't share");
+    expect(action(w, "Allow").attributes("disabled")).toBeUndefined();
+
+    await action(w, "Allow").trigger("click");
     await flushPromises();
 
     expect(api.submitConsent).toHaveBeenCalledWith(REVIEW, DECISION.APPROVE, [
       { name: "email", sharing: SHARING.SUBSCRIBED },
-      { name: "phone", sharing: SHARING.NONE },
+      { name: "phone_number", sharing: SHARING.NONE },
     ]);
     expect(assign).toHaveBeenCalledWith(
       "https://sid.example.com/oauth2/authorize?op=x",
     );
   });
 
-  // A required claim cannot be switched off on the page.
-  it("does not let a required claim be declined", async () => {
-    api.getConsent.mockResolvedValue(REVIEW);
+  // The page says what each sharing means and lets the user choose between
+  // the value once and the value with its later changes when the
+  // application offers both.
+  // Regression: a switch shared the claim without saying how; with both
+  // modes allowed it silently took the snapshot, and with only updates
+  // allowed it subscribed the application without a word about updates.
+  it("shows each sharing by what it means and submits the one chosen", async () => {
+    api.getConsent.mockResolvedValue({ ...REVIEW, claims: [EMAIL, NAME] });
+    api.submitConsent.mockResolvedValue({
+      step: 2,
+      continuationUri: "https://sid.example.com/oauth2/authorize?op=x",
+    });
     const w = mountPage();
     await flushPromises();
 
-    expect(w.findAll("input")[0].attributes("disabled")).toBeDefined();
+    // Only updates are allowed for the email: named as such, chosen already.
+    expect(options(w, 0).map((o) => o.text())).toEqual([
+      "Share and keep updated",
+    ]);
+    expect(options(w, 0)[0].attributes("data-chosen")).toBe("true");
+    expect(options(w, 1).map((o) => o.text())).toEqual([
+      "Don't share",
+      "Share once",
+      "Share and keep updated",
+    ]);
+
+    await choose(w, 1, "Share and keep updated");
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+
+    expect(api.submitConsent.mock.calls[0][2]).toEqual([
+      { name: "email", sharing: SHARING.SUBSCRIBED },
+      { name: "name", sharing: SHARING.SUBSCRIBED },
+    ]);
+  });
+
+  // A required claim offers its supported sharing modes and no way to leave
+  // it out: required claims are confirmed together or the request is denied.
+  it("does not let a required claim be declined", async () => {
+    api.getConsent.mockResolvedValue({
+      ...REVIEW,
+      claims: [
+        {
+          ...EMAIL,
+          allowed: [SHARING.STATIC, SHARING.SUBSCRIBED],
+        },
+      ],
+    });
+    const w = mountPage();
+    await flushPromises();
+
+    expect(options(w, 0).map((o) => o.text())).toEqual([
+      "Share once",
+      "Share and keep updated",
+    ]);
+    expect(action(w, "Allow").attributes("disabled")).toBeDefined();
+    await choose(w, 0, "Share once");
+    expect(action(w, "Allow").attributes("disabled")).toBeUndefined();
   });
 
   // The continuation is the issuer's own endpoint; an address on another
@@ -146,10 +249,7 @@ describe("ConsentPage", () => {
     const w = mountPage();
     await flushPromises();
 
-    await w
-      .findAll("button")
-      .find((b) => b.text() === "Deny")!
-      .trigger("click");
+    await action(w, "Deny").trigger("click");
     await flushPromises();
 
     expect(assign).not.toHaveBeenCalled();
@@ -170,5 +270,171 @@ describe("ConsentPage", () => {
     expect(assign).toHaveBeenCalledWith(
       "https://sid.example.com/oauth2/authorize?op=y",
     );
+  });
+
+  // The page shows what the application receives. A claim it asked for
+  // that the profile has no value for is not a row with nothing to choose:
+  // one line names what will not be received, by a readable name. The
+  // decision still carries an entry for it, as not shared.
+  // Regression: an application asking for profile and email showed a user
+  // with none of them six rows of raw claim names, each with a disabled
+  // switch and no explanation.
+  it("names what the application will not receive instead of listing empty rows", async () => {
+    api.getConsent.mockResolvedValue({
+      ...REVIEW,
+      claims: [EMAIL, missing("given_name", 3), missing("family_name", 3)],
+    });
+    api.submitConsent.mockResolvedValue({
+      step: 2,
+      continuationUri: "https://sid.example.com/oauth2/authorize?op=x",
+    });
+    const w = mountPage();
+    await flushPromises();
+
+    expect(w.findAll(".claim")).toHaveLength(1);
+    const absent = w.find('[data-test="consent-absent"]').text();
+    expect(absent).toContain("First name");
+    expect(absent).toContain("Last name");
+    expect(w.text()).not.toContain("given_name");
+
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+    expect(api.submitConsent.mock.calls[0][2]).toEqual([
+      { name: "email", sharing: SHARING.SUBSCRIBED },
+      { name: "given_name", sharing: SHARING.NONE },
+      { name: "family_name", sharing: SHARING.NONE },
+    ]);
+  });
+
+  // An application that asked for details the profile has none of receives
+  // the sign-in alone, and the page says so rather than show an empty list.
+  it("says the application receives the sign-in alone when the profile has nothing asked for", async () => {
+    api.getConsent.mockResolvedValue({
+      ...REVIEW,
+      claims: [missing("given_name", 3), missing("email", 3)],
+    });
+    const w = mountPage();
+    await flushPromises();
+
+    expect(w.find('[data-test="consent-sign-in-only"]').exists()).toBe(true);
+    expect(w.findAll(".claim")).toHaveLength(0);
+    expect(action(w, "Allow").attributes("disabled")).toBeUndefined();
+  });
+
+  // A claim the application requires stays a visible condition when the
+  // profile has no value for it: approving cannot complete the sign-in, so
+  // the page names what is missing and offers no approval, only Deny.
+  it("shows a required claim the profile lacks as an unmet condition", async () => {
+    api.getConsent.mockResolvedValue({
+      ...REVIEW,
+      claims: [{ ...PHONE, allowed: [SHARING.STATIC] }, missing("email", 1)],
+    });
+    const w = mountPage();
+    await flushPromises();
+
+    expect(w.find('[data-test="consent-required-missing"]').text()).toContain(
+      "Email",
+    );
+    expect(w.find('[data-test="consent-absent"]').exists()).toBe(false);
+    expect(action(w, "Allow").attributes("disabled")).toBeDefined();
+    expect(action(w, "Deny").attributes("disabled")).toBeUndefined();
+  });
+
+  // A decision whose answer was lost may have been recorded: the
+  // operation's state decides, and a recorded decision continues at the
+  // issuer.
+  // Regression: the page reported a failure although the decision stood.
+  it("continues a decision that was recorded although its answer was lost", async () => {
+    api.getConsent.mockResolvedValue({ ...REVIEW, claims: [EMAIL] });
+    api.submitConsent.mockRejectedValue(new Error("UNAVAILABLE"));
+    api.getFlowState.mockResolvedValue({
+      step: 2,
+      continuationUri: "https://sid.example.com/oauth2/authorize?op=late",
+    });
+    const w = mountPage();
+    await flushPromises();
+
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+
+    expect(assign).toHaveBeenCalledWith(
+      "https://sid.example.com/oauth2/authorize?op=late",
+    );
+    expect(w.find(".banner").exists()).toBe(false);
+  });
+
+  // The issuer answered that the operation still awaits a decision: this
+  // one was not recorded, and the review stays to decide again.
+  it("keeps the review when the decision was not recorded", async () => {
+    api.getConsent.mockResolvedValue({ ...REVIEW, claims: [EMAIL] });
+    api.submitConsent.mockRejectedValue(new Error("ABORTED"));
+    api.getFlowState.mockResolvedValue({ step: 1 });
+    const w = mountPage();
+    await flushPromises();
+
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+
+    expect(assign).not.toHaveBeenCalled();
+    expect(w.find('[data-test="consent-error"]').text()).toContain(
+      "not recorded",
+    );
+    expect(w.find('[data-test="consent-unconfirmed"]').exists()).toBe(false);
+    expect(action(w, "Allow").exists()).toBe(true);
+  });
+
+  // Neither the decision's answer nor the operation's state arrived: whether
+  // the choice was saved is not known. The page says exactly that, offers no
+  // second decision, and checks again when asked; a choice that was saved
+  // then continues at the issuer.
+  // Regression: the page said the decision was not recorded, inviting a
+  // second decision on one that may already stand.
+  it("says the outcome is not known yet and checks again", async () => {
+    api.getConsent.mockResolvedValue({ ...REVIEW, claims: [EMAIL] });
+    api.submitConsent.mockRejectedValue(new Error("UNAVAILABLE"));
+    api.getFlowState.mockRejectedValueOnce(new Error("UNAVAILABLE"));
+    const w = mountPage();
+    await flushPromises();
+
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+
+    const unconfirmed = w.find('[data-test="consent-unconfirmed"]');
+    expect(unconfirmed.text()).toContain("could not confirm");
+    expect(w.text()).not.toContain("not recorded");
+    expect(action(w, "Allow").attributes("disabled")).toBeDefined();
+    expect(action(w, "Deny").attributes("disabled")).toBeDefined();
+    expect(assign).not.toHaveBeenCalled();
+
+    api.getFlowState.mockResolvedValue({
+      step: 2,
+      continuationUri: "https://sid.example.com/oauth2/authorize?op=found",
+    });
+    await action(w, "Check again").trigger("click");
+    await flushPromises();
+
+    expect(assign).toHaveBeenCalledWith(
+      "https://sid.example.com/oauth2/authorize?op=found",
+    );
+  });
+
+  // Checking again finds the operation still awaiting a decision: nothing
+  // was saved, and the review is read anew to decide.
+  it("returns to the review when checking again finds nothing saved", async () => {
+    api.getConsent.mockResolvedValue({ ...REVIEW, claims: [EMAIL] });
+    api.submitConsent.mockRejectedValue(new Error("UNAVAILABLE"));
+    api.getFlowState.mockRejectedValueOnce(new Error("UNAVAILABLE"));
+    const w = mountPage();
+    await flushPromises();
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+
+    api.getFlowState.mockResolvedValue({ step: 1 });
+    await action(w, "Check again").trigger("click");
+    await flushPromises();
+
+    expect(w.find('[data-test="consent-unconfirmed"]').exists()).toBe(false);
+    expect(api.getConsent).toHaveBeenCalledTimes(2);
+    expect(action(w, "Allow").attributes("disabled")).toBeUndefined();
   });
 });
