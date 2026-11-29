@@ -1,6 +1,15 @@
 <template>
   <ceremony-frame>
-    <q-card v-if="!review && !failure" flat bordered class="q-pa-lg">
+    <q-banner
+      v-if="finished"
+      class="bg-grey-3 text-dark"
+      rounded
+      data-test="consent-finished"
+    >
+      {{ finished }}
+    </q-banner>
+
+    <q-card v-else-if="!review && !failure" flat bordered class="q-pa-lg">
       <q-skeleton type="text" width="70%" />
       <q-skeleton type="text" class="q-mt-md" />
       <q-skeleton type="QBtn" class="q-mt-lg" />
@@ -157,6 +166,11 @@ const operation =
 
 const review = ref<ConsentDetails | null>(null);
 const failure = ref<string | null>(null);
+/**
+ * What a request with nothing left to decide or continue is: said instead of
+ * the review, and never as a failure.
+ */
+const finished = ref<string | null>(null);
 const deciding = ref<ConsentDecision | null>(null);
 /** Why the last decision was not recorded; the review stays to decide again. */
 const error = ref<string | null>(null);
@@ -217,9 +231,34 @@ function continueWith(state: FlowState): boolean {
   return true;
 }
 
+/**
+ * What `state` means once nothing continues it. A completed operation issued
+ * its one code or delivered its denial: the page claims neither.
+ */
+function finishedText(state: FlowState): string | null {
+  switch (state.step) {
+    case AuthorizationStep.COMPLETED:
+      return "This sign-in request was already completed. Return to the application; if it does not show you signed in, start again from it.";
+    case AuthorizationStep.EXPIRED:
+      return "This sign-in request has expired. Start again from the application.";
+    default:
+      return null;
+  }
+}
+
+/**
+ * Leave with what `state` says, or say what a finished operation is; false
+ * when the state says neither.
+ */
+function settle(state: FlowState): boolean {
+  if (continueWith(state)) return true;
+  finished.value = finishedText(state);
+  return finished.value !== null;
+}
+
 /** Leave with what a decided operation's `state` says. */
 function finish(state: FlowState) {
-  if (!continueWith(state)) {
+  if (!settle(state)) {
     failure.value = "The issuer did not say where to continue";
   }
 }
@@ -243,7 +282,7 @@ async function load() {
     review.value = details;
   } catch (e) {
     try {
-      if (continueWith(await getFlowState(operation))) return;
+      if (settle(await getFlowState(operation))) return;
     } catch {
       // The review's own refusal says more.
     }
