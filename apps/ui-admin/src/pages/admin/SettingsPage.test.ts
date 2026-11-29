@@ -195,7 +195,36 @@ vi.mock("@structured-id/proto/sid/v1/admin/security.client", () => ({
   },
 }));
 
+// The Organization section reads the site summary.
+const siteMocks = vi.hoisted(() => ({
+  getSiteInfo: vi.fn().mockResolvedValue({
+    response: {
+      siteName: "Example site",
+      version: "1.2.3",
+      primaryDomain: "id.sid.example.com",
+      adminContact: "",
+      edition: "CE",
+      organizationId: { value: new Uint8Array(16) },
+      stats: {
+        totalUsers: 1n,
+        activeSessions: 0n,
+        applicationsCount: 0n,
+        externalUsers: 0n,
+      },
+    },
+  }),
+  updateSiteName: vi.fn(),
+}));
+
+vi.mock("@structured-id/proto/sid/v1/admin/organizations.client", () => ({
+  SiteServiceClient: class {
+    getSiteInfo = siteMocks.getSiteInfo;
+    updateSiteName = siteMocks.updateSiteName;
+  },
+}));
+
 vi.mock("quasar", () => ({
+  copyToClipboard: vi.fn(),
   useQuasar: () => ({ notify: vi.fn() }),
 }));
 
@@ -203,8 +232,12 @@ import SettingsPage from "./SettingsPage.vue";
 import { useSettingsStore } from "#admin/stores/settings";
 import { quasarStubs } from "#admin/test-utils/quasar-stubs";
 
-function mountPage(pinia = createPinia()) {
+function mountPage(
+  pinia = createPinia(),
+  props: { section?: string; organizationKind?: string } = {},
+) {
   return mount(SettingsPage, {
+    props,
     global: {
       plugins: [pinia],
       stubs: quasarStubs,
@@ -235,11 +268,44 @@ describe("SettingsPage", () => {
     expect(securityMocks.getBruteForceConfig).toHaveBeenCalledOnce();
   });
 
-  it("renders all 9 tab labels", async () => {
+  // The site summary is a section of Settings: it shows the installation's
+  // organization and the kind the composition names for it.
+  it("shows the site summary in its Organization section", async () => {
+    const wrapper = mountPage(createPinia(), {
+      section: "organization",
+      organizationKind: "Community",
+    });
+    await flushPromises();
+    expect(siteMocks.getSiteInfo).toHaveBeenCalledOnce();
+    const summary = wrapper.get('[data-test="site-summary"]');
+    expect(summary.get('[data-test="site-name"]').text()).toBe("Example site");
+    expect(summary.get('[data-test="organization-domain"]').text()).toBe(
+      "id.sid.example.com",
+    );
+    expect(summary.get('[data-test="organization-kind"]').text()).toBe(
+      "Community",
+    );
+  });
+
+  // The route names the section to open; a name the page does not have
+  // opens General.
+  it("opens the section the route names", async () => {
+    const named = mountPage(createPinia(), { section: "organization" });
+    await flushPromises();
+    expect((named.vm as unknown as { tab: string }).tab).toBe("organization");
+    const unknown = mountPage(createPinia(), { section: "nowhere" });
+    await flushPromises();
+    expect((unknown.vm as unknown as { tab: string }).tab).toBe("general");
+    await unknown.setProps({ section: "organization" });
+    expect((unknown.vm as unknown as { tab: string }).tab).toBe("organization");
+  });
+
+  it("renders all 10 tab labels", async () => {
     const wrapper = mountPage();
     await flushPromises();
     const tabNames = [
       "General",
+      "Organization",
       "Login",
       "Email",
       "Branding",

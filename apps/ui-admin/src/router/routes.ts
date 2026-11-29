@@ -116,12 +116,21 @@ export const consolePages: RouteRecordRaw[] = [
     () => import("#admin/pages/admin/ServiceAccountDetailPage.vue"),
     "Service Account Detail",
   ),
-  page(
-    "settings",
-    "admin-settings",
-    () => import("#admin/pages/admin/SettingsPage.vue"),
-    "Settings",
-  ),
+  {
+    ...page(
+      "settings",
+      "admin-settings",
+      () => import("#admin/pages/admin/SettingsPage.vue"),
+      "Settings",
+    ),
+    // The section to open, and the kind of organization a CE installation
+    // serves: the composition says it, never the software's edition.
+    props: (route) => ({
+      section:
+        typeof route.query.tab === "string" ? route.query.tab : undefined,
+      organizationKind: "Community",
+    }),
+  } as RouteRecordRaw,
   page(
     "flows",
     "admin-flows",
@@ -206,12 +215,13 @@ export const consolePages: RouteRecordRaw[] = [
     () => import("#admin/pages/admin/ProfileSchemaPage.vue"),
     "User Profile Schema",
   ),
-  page(
-    "organization",
-    "admin-organization",
-    () => import("#admin/pages/admin/OrganizationsPage.vue"),
-    "Organization",
-  ),
+  // The site summary is a section of Settings; its own entry opens it there,
+  // relative to the console's base like every other route.
+  {
+    path: "organization",
+    name: "admin-organization",
+    redirect: { name: "admin-settings", query: { tab: "organization" } },
+  },
   page(
     "analytics",
     "admin-analytics",

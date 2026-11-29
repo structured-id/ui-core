@@ -4,6 +4,7 @@
 
     <q-tabs v-model="tab" dense align="left" class="q-mb-lg" narrow-indicator>
       <q-tab name="general" label="General" />
+      <q-tab name="organization" label="Organization" />
       <q-tab name="login" label="Login" />
       <q-tab name="email" label="Email" />
       <q-tab name="branding" label="Branding" />
@@ -214,6 +215,11 @@
             </q-card>
           </div>
         </div>
+      </q-tab-panel>
+
+      <!-- ══════════════════════════════════════════ Organization ══════ -->
+      <q-tab-panel name="organization" class="q-pa-none">
+        <SiteSummary :organization-kind="organizationKind" />
       </q-tab-panel>
 
       <!-- ══════════════════════════════════════════ Login ══════ -->
@@ -1284,6 +1290,7 @@
 import { computed, ref, onMounted, watch } from "vue";
 import { useQuasar } from "quasar";
 import { useSettingsStore } from "#admin/stores/settings";
+import SiteSummary from "#admin/components/SiteSummary.vue";
 import {
   narrows as scopeNarrows,
   type SessionScope,
@@ -1317,9 +1324,42 @@ import {
   importConflictStrategyLabel,
 } from "#admin/composables/useEnumLabels";
 
+const props = defineProps<{
+  /** The section to open first, as the route names it. */
+  section?: string;
+  /** The kind of organization this installation serves, from its composition. */
+  organizationKind?: string;
+}>();
+
+const SECTIONS = [
+  "general",
+  "organization",
+  "login",
+  "email",
+  "branding",
+  "localization",
+  "keys",
+  "security",
+  "sessions",
+  "import-export",
+];
+
+/** The section `name` opens: itself when the page has it, else General. */
+function sectionOf(name: string | undefined): string {
+  return name && SECTIONS.includes(name) ? name : "general";
+}
+
 const store = useSettingsStore();
 const $q = useQuasar();
-const tab = ref("general");
+const tab = ref(sectionOf(props.section));
+// The route may name another section while the page stays mounted (the
+// Organization entry opened from another settings section).
+watch(
+  () => props.section,
+  (section) => {
+    if (section) tab.value = sectionOf(section);
+  },
+);
 
 // ── Realm form ──
 const realmForm = ref<{
