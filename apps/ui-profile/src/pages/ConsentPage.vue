@@ -25,6 +25,26 @@
         </q-chip>
       </q-card-section>
 
+      <q-card-section v-if="unconfirmed">
+        <q-banner
+          class="bg-warning text-dark"
+          rounded
+          dense
+          data-test="consent-unconfirmed"
+        >
+          We could not confirm whether your choice was saved. Nothing more is
+          sent until that is known.
+          <template #action>
+            <q-btn
+              flat
+              label="Check again"
+              :loading="checking"
+              @click="checkAgain"
+            />
+          </template>
+        </q-banner>
+      </q-card-section>
+
       <q-card-section v-if="error">
         <q-banner
           class="bg-negative text-white"
@@ -61,9 +81,12 @@
               </q-item-label>
             </q-item-section>
             <q-item-section side>
-              <q-toggle
-                v-model="shared[claim.name]"
-                :disable="isRequired(claim) || !canShare(claim)"
+              <q-option-group
+                v-model="choices[claim.name]"
+                :options="sharingOptions(claim)"
+                :disable="unconfirmed"
+                type="radio"
+                dense
               />
             </q-item-section>
           </q-item>
@@ -92,14 +115,14 @@
           flat
           label="Deny"
           :loading="deciding === ConsentDecision.DENY"
-          :disable="deciding !== null"
+          :disable="deciding !== null || unconfirmed"
           @click="decide(ConsentDecision.DENY)"
         />
         <q-btn
           color="primary"
           label="Allow"
           :loading="deciding === ConsentDecision.APPROVE"
-          :disable="deciding !== null || parts.requiredMissing.length > 0"
+          :disable="deciding !== null || unconfirmed || !complete"
           @click="decide(ConsentDecision.APPROVE)"
         />
       </q-card-actions>
@@ -110,13 +133,13 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import { useRoute } from "vue-router";
-import { ClaimRequestLevel } from "@structured-id/proto/sid/v1/common/claims";
 import {
   AuthorizationStep,
   ClaimSharing,
   ConsentDecision,
   consentClaimLabel,
   consentReviewParts,
+  consentSharingLabel,
   getConsent,
   getFlowState,
   submitConsent,
@@ -137,8 +160,14 @@ const failure = ref<string | null>(null);
 const deciding = ref<ConsentDecision | null>(null);
 /** Why the last decision was not recorded; the review stays to decide again. */
 const error = ref<string | null>(null);
-/** Whether each reviewed claim is shared, by claim name. */
-const shared = reactive<Record<string, boolean>>({});
+/**
+ * A decision was sent and neither its answer nor the operation's state
+ * arrived: it may stand. No other decision is sent until the state is read.
+ */
+const unconfirmed = ref(false);
+const checking = ref(false);
+/** The sharing chosen for each claim the profile has a value for. */
+const choices = reactive<Record<string, ClaimSharing>>({});
 
 /** The review by what a decision can do with each claim. */
 const parts = computed(() =>
@@ -147,22 +176,29 @@ const parts = computed(() =>
     : { offered: [], absent: [], requiredMissing: [] },
 );
 
+/**
+ * Every claim with a value has its sharing chosen, and nothing required is
+ * missing: an approval without a required claim cannot complete the sign-in.
+ */
+const complete = computed(
+  () =>
+    parts.value.requiredMissing.length === 0 &&
+    parts.value.offered.every((claim) => choices[claim.name] !== undefined),
+);
+
 function labels(claims: ConsentClaim[]): string {
   return claims.map((claim) => consentClaimLabel(claim.name)).join(", ");
 }
 
-function isRequired(claim: ConsentClaim): boolean {
-  return claim.level === ClaimRequestLevel.REQUIRED;
-}
-
-/** The sharing an approval gives a shared claim: the current value when allowed. */
-function sharing(claim: ConsentClaim): ClaimSharing | undefined {
-  if (claim.allowed.includes(ClaimSharing.STATIC)) return ClaimSharing.STATIC;
-  return claim.allowed.find((s) => s !== ClaimSharing.NONE);
-}
-
-function canShare(claim: ConsentClaim): boolean {
-  return sharing(claim) !== undefined;
+/**
+ * The sharing modes the review allows for `claim`, each named by what it
+ * does. A required claim's list has no way to leave it out.
+ */
+function sharingOptions(claim: ConsentClaim) {
+  return claim.allowed.map((sharing) => ({
+    value: sharing,
+    label: consentSharingLabel(sharing),
+  }));
 }
 
 /**
@@ -181,6 +217,13 @@ function continueWith(state: FlowState): boolean {
   return true;
 }
 
+/** Leave with what a decided operation's `state` says. */
+function finish(state: FlowState) {
+  if (!continueWith(state)) {
+    failure.value = "The issuer did not say where to continue";
+  }
+}
+
 /**
  * The review of the operation; an operation already decided (a reload, a
  * lost answer) continues where the issuer says.
@@ -192,8 +235,10 @@ async function load() {
   }
   try {
     const details = await getConsent(operation);
-    for (const claim of details.claims) {
-      shared[claim.name] = canShare(claim);
+    for (const name of Object.keys(choices)) delete choices[name];
+    for (const claim of consentReviewParts(details).offered) {
+      // Chosen in advance only where the review allows nothing else.
+      if (claim.allowed.length === 1) choices[claim.name] = claim.allowed[0];
     }
     review.value = details;
   } catch (e) {
@@ -206,36 +251,57 @@ async function load() {
   }
 }
 
+/**
+ * What the issuer holds for the operation after a decision whose answer did
+ * not arrive: `true` when it was decided (the page leaves), `false` when it
+ * still awaits a decision. Throws when the state cannot be read.
+ */
+async function decided(): Promise<boolean> {
+  const state = await getFlowState(operation);
+  if (state.step === AuthorizationStep.AWAITING_CONSENT) return false;
+  finish(state);
+  return true;
+}
+
 async function decide(decision: ConsentDecision) {
   if (!review.value) return;
   deciding.value = decision;
   error.value = null;
   try {
-    const choices: ClaimChoice[] = review.value.claims.map((claim) => ({
+    const sent: ClaimChoice[] = review.value.claims.map((claim) => ({
       name: claim.name,
-      sharing: (shared[claim.name] && sharing(claim)) || ClaimSharing.NONE,
+      // A claim without a value has no choice: it is not shared.
+      sharing: choices[claim.name] ?? ClaimSharing.NONE,
     }));
-    const state = await submitConsent(review.value, decision, choices);
-    if (!continueWith(state)) {
-      failure.value = "The issuer did not say where to continue";
-    }
+    finish(await submitConsent(review.value, decision, sent));
   } catch (e) {
     // The answer may have been lost after the decision was recorded: the
     // operation's state says whether it stands, never this failure.
     try {
-      const state = await getFlowState(operation);
-      if (state.step !== AuthorizationStep.AWAITING_CONSENT) {
-        if (!continueWith(state)) {
-          failure.value = "The issuer did not say where to continue";
-        }
-        return;
-      }
+      if (await decided()) return;
     } catch {
-      // The state cannot be read either: the review and its error stay.
+      // Neither answer arrived: the outcome is not known.
+      unconfirmed.value = true;
+      return;
     }
     error.value = refusalMessage(e, "The decision was not recorded");
   } finally {
     deciding.value = null;
+  }
+}
+
+/** Read the operation's state again after an outcome that was not known. */
+async function checkAgain() {
+  checking.value = true;
+  try {
+    if (await decided()) return;
+    // Nothing was saved: the review is read anew to decide.
+    unconfirmed.value = false;
+    await load();
+  } catch {
+    // Still not known; the notice stays.
+  } finally {
+    checking.value = false;
   }
 }
 

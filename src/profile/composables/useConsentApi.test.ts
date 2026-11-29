@@ -7,6 +7,7 @@ import {
   ConsentDecision,
   consentClaimLabel,
   consentReviewParts,
+  consentSharingLabel,
   getConsent,
   getFlowState,
   submitConsent,
@@ -165,5 +166,15 @@ describe("useConsentApi", () => {
     expect(consentClaimLabel("preferred_username")).toBe("Username");
     expect(consentClaimLabel("email")).toBe("Email");
     expect(consentClaimLabel("department")).toBe("department");
+  });
+
+  // Each sharing is named by what it does, so a page never shares a claim
+  // without saying whether the application also gets its later changes.
+  it("names each sharing by what it means", () => {
+    expect(consentSharingLabel(ClaimSharing.NONE)).toBe("Don't share");
+    expect(consentSharingLabel(ClaimSharing.STATIC)).toBe("Share once");
+    expect(consentSharingLabel(ClaimSharing.SUBSCRIBED)).toBe(
+      "Share and keep updated",
+    );
   });
 });

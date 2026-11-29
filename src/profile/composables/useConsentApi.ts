@@ -78,6 +78,23 @@ export function consentClaimLabel(name: string): string {
   return CLAIM_LABELS[name] ?? name;
 }
 
+/**
+ * What choosing `sharing` for a claim means, as the user reads it: the value
+ * now, or the value now and its later changes.
+ */
+export function consentSharingLabel(sharing: ClaimSharing): string {
+  switch (sharing) {
+    case ClaimSharing.NONE:
+      return "Don't share";
+    case ClaimSharing.STATIC:
+      return "Share once";
+    case ClaimSharing.SUBSCRIBED:
+      return "Share and keep updated";
+    default:
+      return "";
+  }
+}
+
 /** The wire operation id of `reference`, the page's `operation` query value. */
 function operationId(reference: string) {
   return AuthorizationOperationId.parse(reference).toWire();
