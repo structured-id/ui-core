@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
+import { createMemoryHistory, createRouter } from "vue-router";
 import { PasswordPolicyRuleType } from "@structured-id/proto/sid/v1/admin/security";
 
 // Hoisted mocks — settings uses 4 different gRPC clients
@@ -232,14 +233,24 @@ import SettingsPage from "./SettingsPage.vue";
 import { useSettingsStore } from "#admin/stores/settings";
 import { quasarStubs } from "#admin/test-utils/quasar-stubs";
 
+/** A router for the address the settings page is shown at. */
+function settingsRouter() {
+  return createRouter({
+    history: createMemoryHistory(),
+    // Every address matches, the initial one included.
+    routes: [{ path: "/:address(.*)*", component: { render: () => null } }],
+  });
+}
+
 function mountPage(
   pinia = createPinia(),
   props: { section?: string; organizationKind?: string } = {},
+  router = settingsRouter(),
 ) {
   return mount(SettingsPage, {
     props,
     global: {
-      plugins: [pinia],
+      plugins: [pinia, router],
       stubs: quasarStubs,
     },
   });
@@ -347,6 +358,50 @@ describe("SettingsPage", () => {
     expect((unknown.vm as unknown as { tab: string }).tab).toBe("general");
     await unknown.setProps({ section: "organization" });
     expect((unknown.vm as unknown as { tab: string }).tab).toBe("organization");
+  });
+
+  // The open section is named in the address: after the Organization entry
+  // opened its section and the administrator chose another one, the entry
+  // leads to an address that differs from the current one, so it opens the
+  // summary again. Bug prevented: the address kept naming Organization, the
+  // entry navigated to the same address, and nothing reopened the section.
+  it("names the chosen section in the address", async () => {
+    const router = settingsRouter();
+    await router.push("/settings?tab=organization&other=kept");
+    const wrapper = mountPage(
+      createPinia(),
+      { section: "organization" },
+      router,
+    );
+    await flushPromises();
+    const vm = wrapper.vm as unknown as { tab: string };
+
+    vm.tab = "general";
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({
+      tab: "general",
+      other: "kept",
+    });
+
+    // The route hands the page the section its address names.
+    await wrapper.setProps({ section: "general" });
+
+    // The entry's address now differs, and the section it names is opened.
+    await router.push("/settings?tab=organization");
+    await wrapper.setProps({ section: "organization" });
+    await flushPromises();
+    expect(vm.tab).toBe("organization");
+    expect(router.currentRoute.value.query.tab).toBe("organization");
+  });
+
+  // Opening Settings without a section names none: the address is left as
+  // it was entered.
+  it("leaves the address alone until a section is chosen", async () => {
+    const router = settingsRouter();
+    await router.push("/settings");
+    mountPage(createPinia(), {}, router);
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({});
   });
 
   it("renders all 10 tab labels", async () => {

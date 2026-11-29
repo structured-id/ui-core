@@ -1297,6 +1297,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from "vue";
 import { useQuasar } from "quasar";
+import { useRouter } from "vue-router";
 import { useSettingsStore } from "#admin/stores/settings";
 import SiteSummary from "#admin/components/SiteSummary.vue";
 import {
@@ -1359,6 +1360,7 @@ function sectionOf(name: string | undefined): string {
 
 const store = useSettingsStore();
 const $q = useQuasar();
+const router = useRouter();
 const tab = ref(sectionOf(props.section));
 /** Whether the open section shows the settings this page's store reads. */
 const showsSettings = computed(() => tab.value !== "organization");
@@ -1370,6 +1372,15 @@ watch(
     if (section) tab.value = sectionOf(section);
   },
 );
+// The open section is named in the address, so an entry that leads to a
+// section (Organization) opens it again after another one was chosen here:
+// its address then differs from the current one. The rest of the query stays.
+watch(tab, (section) => {
+  const { query } = router.currentRoute.value;
+  if (query.tab !== section) {
+    void router.replace({ query: { ...query, tab: section } });
+  }
+});
 
 // ── Realm form ──
 const realmForm = ref<{
