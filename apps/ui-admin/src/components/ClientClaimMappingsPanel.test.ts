@@ -153,6 +153,39 @@ describe("ClientClaimMappingsPanel", () => {
     ).toBe("contact");
   });
 
+  // What is tested: mappings being edited survive a save of another client
+  // setting, which answers the same client with the same stored mappings;
+  // they follow the stored ones once those change, and another client's
+  // replace them.
+  // Bug prevented: saving the scopes on the same tab silently discarding
+  // the mappings an administrator was entering.
+  it("keeps what is being edited across another setting's save", async () => {
+    const view = shown();
+    await view.get('[data-test="mapping-target"]').setValue("company");
+    const entered = () =>
+      (view.get('[data-test="mapping-target"]').element as HTMLInputElement)
+        .value;
+
+    await view.setProps({ client: client({ name: "Renamed" }) });
+    expect(entered()).toBe("company");
+
+    await view.setProps({
+      client: client({
+        claimMappings: [{ source: "literal(acme-corp)", target: "stored" }],
+      }),
+    });
+    expect(entered()).toBe("stored");
+
+    await view.get('[data-test="mapping-target"]').setValue("draft");
+    await view.setProps({
+      client: client({
+        clientId: "sid_other",
+        claimMappings: [{ source: "literal(acme-corp)", target: "stored" }],
+      }),
+    });
+    expect(entered()).toBe("stored");
+  });
+
   // What is tested: an application SID manages shows its mappings without
   // any way to change them.
   it("only shows the mappings of a managed application", () => {

@@ -246,11 +246,14 @@ function stored(): string {
   );
 }
 
-// The rows follow the stored client: what a save or another read answered.
+// The rows follow the stored mappings: they are read again when another
+// client is shown or the stored mappings change (a save of them, another
+// read). A save of some other setting answers the same client with the
+// same mappings, and leaves what is being edited here alone.
 watch(
-  () => props.client,
-  (client) => {
-    rows.value = (client.claimMappings ?? []).map(rowOf);
+  () => `${props.client.clientId}\n${stored()}`,
+  () => {
+    rows.value = (props.client.claimMappings ?? []).map(rowOf);
     failure.value = null;
   },
   { immediate: true },
