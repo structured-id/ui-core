@@ -442,6 +442,8 @@ async function submit() {
             postLogoutRedirectUris: [],
             // No claims beyond those of its scopes until an administrator adds them.
             claimRequests: [],
+            // None at creation: they are added on the application's page.
+            claimMappings: [],
           }
         : undefined,
       resource: form.withResource

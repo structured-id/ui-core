@@ -411,6 +411,10 @@
             @click="saveScopes"
           />
 
+          <!-- Claim mappings: attributes added to the client's access tokens -->
+          <q-separator class="q-my-lg" />
+          <client-claim-mappings-panel :client="client" :readonly="isSystem" />
+
           <!-- Subject Identifier -->
           <q-separator class="q-my-lg" />
           <div class="text-subtitle2">Subject Identifier</div>
@@ -624,6 +628,7 @@ import {
 import { Timestamp } from "@structured-id/proto/google/protobuf/timestamp";
 import { ApplicationId, ProjectId, required } from "@structured-id/ids";
 import ClientAccessPanel from "#admin/components/ClientAccessPanel.vue";
+import ClientClaimMappingsPanel from "#admin/components/ClientClaimMappingsPanel.vue";
 import {
   applicationTypeLabel,
   applicationTypeColor,

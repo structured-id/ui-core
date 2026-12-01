@@ -2,7 +2,7 @@
 # Manual changes might be lost - proceed with caution!
 
 __metadata:
-  version: 10
+  version: 8
   cacheKey: 10c0
 
 "@babel/helper-string-parser@npm:^7.29.11":
@@ -1158,14 +1158,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@structured-id/proto@npm:^0.26.0":
-  version: 0.26.0
-  resolution: "@structured-id/proto@npm:0.26.0"
+"@structured-id/proto@npm:^0.27.0":
+  version: 0.27.0
+  resolution: "@structured-id/proto@npm:0.27.0"
   dependencies:
     "@protobuf-ts/runtime": "npm:^2.11.1"
     "@protobuf-ts/runtime-rpc": "npm:^2.11.1"
     "@structured-id/ids": "npm:^0.12.0"
-  checksum: 10c0/901ca85199215c36a0c8165fa07780f7d9afb286d607b0cd553131b7c013e54208fa71a832d537158d60ab8e6243707dc746298b269ca537c8fbcccfa6dea620
+  checksum: 10c0/6d18e6379be04d3ab46667bd55bf93cbd285b8cf6c1d36f96f701fbb544b7153372831513a67233aeccdc159a72759aaf89122d85fb19cc5b3232273f62beeb2
   languageName: node
   linkType: hard
 
@@ -1179,7 +1179,7 @@ __metadata:
     "@quasar/app-vite": "npm:^3.10.4"
     "@quasar/extras": "npm:^2.1.0"
     "@structured-id/ids": "npm:^0.12.0"
-    "@structured-id/proto": "npm:^0.26.0"
+    "@structured-id/proto": "npm:^0.27.0"
     "@structured-id/ui-core": "workspace:^"
     "@types/node": "npm:^26.6.6"
     "@typescript/native": "npm:typescript@^7.0.2"
@@ -1217,7 +1217,7 @@ __metadata:
     "@protobuf-ts/runtime": "npm:^2.11.1"
     "@protobuf-ts/runtime-rpc": "npm:^2.11.1"
     "@structured-id/ids": "npm:^0.12.0"
-    "@structured-id/proto": "npm:^0.26.0"
+    "@structured-id/proto": "npm:^0.27.0"
     "@structured-world/structured-email-address-ts": "npm:^0.0.22"
     "@structured-world/structured-public-domains": "npm:0.0.x"
     "@types/node": "npm:^26"
@@ -1262,7 +1262,7 @@ __metadata:
     "@quasar/extras": "npm:^2.1.0"
     "@structured-id/ids": "npm:^0.12.0"
     "@structured-id/opaque": "npm:^2.2.1"
-    "@structured-id/proto": "npm:^0.26.0"
+    "@structured-id/proto": "npm:^0.27.0"
     "@structured-id/ui-core": "workspace:^"
     "@types/node": "npm:^26.6.6"
     "@typescript/native": "npm:typescript@^7.0.2"
