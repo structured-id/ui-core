@@ -705,24 +705,57 @@ const allScopeOptions = [
   "offline_access",
 ];
 
-function populateForms() {
-  const app = store.currentApp;
-  if (!app) return;
-  generalForm.name = app.name;
-  const c = app.client;
-  protocolForm.redirectUris = c ? [...c.redirectUris] : [];
-  protocolForm.grantTypes = c ? [...c.grantTypes] : [];
-  protocolForm.allowedScopes = c ? [...c.allowedScopes] : [];
-  scopeForm.allowedScopes = c ? [...c.allowedScopes] : [];
-  deviceAuthForm.enabled = c?.grantTypes.includes(DEVICE_CODE_GRANT) ?? false;
+/**
+ * Fills a form's entries from `stored()` when the application shown is
+ * another one or what is stored for those entries changed. A save of some
+ * other section answers the same stored value here, and leaves what is being
+ * entered in this one alone.
+ */
+function follow<T>(stored: () => T, fill: (value: T) => void) {
+  watch(
+    () =>
+      store.currentApp
+        ? JSON.stringify([
+            store.currentApp.id?.value
+              ? Array.from(store.currentApp.id.value)
+              : null,
+            stored(),
+          ])
+        : null,
+    (key) => {
+      if (key !== null) fill(stored());
+    },
+    { immediate: true },
+  );
 }
+
+follow(
+  () => store.currentApp?.name ?? "",
+  (name) => (generalForm.name = name),
+);
+follow(
+  () => client.value?.redirectUris ?? [],
+  (uris) => (protocolForm.redirectUris = [...uris]),
+);
+follow(
+  () => client.value?.grantTypes ?? [],
+  (grants) => {
+    protocolForm.grantTypes = [...grants];
+    deviceAuthForm.enabled = grants.includes(DEVICE_CODE_GRANT);
+  },
+);
+follow(
+  () => client.value?.allowedScopes ?? [],
+  (scopes) => {
+    protocolForm.allowedScopes = [...scopes];
+    scopeForm.allowedScopes = [...scopes];
+  },
+);
 
 function formatDate(ts?: { seconds: bigint; nanos: number }): string {
   if (!ts) return "—";
   return Timestamp.toDate(ts).toLocaleDateString();
 }
-
-watch(() => store.currentApp, populateForms, { immediate: true });
 
 /**
  * Sends only the changed client settings: the server keeps every list that
