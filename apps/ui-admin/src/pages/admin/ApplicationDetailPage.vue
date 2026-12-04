@@ -85,7 +85,9 @@
       />
     </q-tabs>
 
-    <q-tab-panels v-model="tab" animated>
+    <!-- keep-alive: a section's unsaved entries (claim mappings, access)
+         survive switching to another tab and back. -->
+    <q-tab-panels v-model="tab" animated keep-alive>
       <!-- General Tab -->
       <q-tab-panel name="general">
         <div
