@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.2.1...ui-profile-v0.3.0) (2026-12-04)
+
+
+### Features
+
+* **admin:** manage an application's claim mappings ([#195](https://github.com/structured-id/ui-core/issues/195)) ([9d78760](https://github.com/structured-id/ui-core/commit/9d78760ff4d4eb0d812c043a6ef24d9237848fad)), closes [#194](https://github.com/structured-id/ui-core/issues/194)
+
 ## [0.2.1](https://github.com/structured-id/ui-core/compare/ui-profile-v0.2.0...ui-profile-v0.2.1) (2026-11-29)
 
 
