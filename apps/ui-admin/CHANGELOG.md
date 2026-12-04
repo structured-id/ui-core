@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.4.1...ui-admin-v0.5.0) (2026-12-04)
+
+
+### Features
+
+* **admin:** manage an application's claim mappings ([#195](https://github.com/structured-id/ui-core/issues/195)) ([9d78760](https://github.com/structured-id/ui-core/commit/9d78760ff4d4eb0d812c043a6ef24d9237848fad)), closes [#194](https://github.com/structured-id/ui-core/issues/194)
+* **admin:** show the site summary in settings ([#185](https://github.com/structured-id/ui-core/issues/185)) ([bc4fdaf](https://github.com/structured-id/ui-core/commit/bc4fdafda9e3a7f3d646c90ce7c22dc646069082)), closes [#184](https://github.com/structured-id/ui-core/issues/184)
+* **ui-admin:** set a client's logout retry budget ([#200](https://github.com/structured-id/ui-core/issues/200)) ([487fc03](https://github.com/structured-id/ui-core/commit/487fc03c64c629a3db7d24805d9b4617fe655de6)), closes [#197](https://github.com/structured-id/ui-core/issues/197)
+
+
+### Bug Fixes
+
+* **router:** reload a page whose route chunk is gone ([#180](https://github.com/structured-id/ui-core/issues/180)) ([dda8e81](https://github.com/structured-id/ui-core/commit/dda8e81072576877b7b008778f9a0f405ab62c5a)), closes [#179](https://github.com/structured-id/ui-core/issues/179)
+
 ## [0.4.1](https://github.com/structured-id/ui-core/compare/ui-admin-v0.4.0...ui-admin-v0.4.1) (2026-11-26)
 
 
