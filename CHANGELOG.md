@@ -17,6 +17,13 @@ subjectId, and PrincipalSubjectType is gone.
 
 * password ceremonies on the ZKPP client as a major release ([5ba1e7b](https://github.com/structured-id/ui-core/commit/5ba1e7bac6d8ba42a6a7ad97e890639c24694f13))
 
+## [4.23.0](https://github.com/structured-id/ui-core/compare/v4.22.1...v4.23.0) (2026-12-04)
+
+
+### Features
+
+* **admin:** manage an application's claim mappings ([#195](https://github.com/structured-id/ui-core/issues/195)) ([9d78760](https://github.com/structured-id/ui-core/commit/9d78760ff4d4eb0d812c043a6ef24d9237848fad)), closes [#194](https://github.com/structured-id/ui-core/issues/194)
+
 ## [4.22.1](https://github.com/structured-id/ui-core/compare/v4.22.0...v4.22.1) (2026-11-29)
 
 
