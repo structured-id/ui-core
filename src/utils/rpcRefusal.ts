@@ -195,6 +195,7 @@ export const REFUSAL_TEXTS: Readonly<
     "These role assignments were changed meanwhile; reload them and decide again.",
   [ErrorReason.ENTRY_CONNECTION_NOT_FOUND]:
     "This entry connection does not exist.",
+  [ErrorReason.DELIVERY_NOT_FOUND]: "This delivery does not exist.",
   [ErrorReason.ENTRY_CONNECTION_ALREADY_EXISTS]:
     "This issuer already has an entry connection.",
   [ErrorReason.SITE_ADMISSION_NOT_AUTHENTIC]:
@@ -203,6 +204,8 @@ export const REFUSAL_TEXTS: Readonly<
     "This settings revision is already held with other conditions.",
   [ErrorReason.SITE_ADMISSION_SUPERSEDED]:
     "A newer settings revision is already in place.",
+  [ErrorReason.DELIVERY_NOT_REPLAYABLE]:
+    "This delivery cannot be tried again: it is not failed, or its time has passed.",
   [ErrorReason.RATE_LIMIT_EXCEEDED]: "Too many attempts; try again later.",
   [ErrorReason.QUOTA_EXCEEDED]: "A limit is reached; remove something first.",
   [ErrorReason.CONCURRENT_MODIFICATION]:
