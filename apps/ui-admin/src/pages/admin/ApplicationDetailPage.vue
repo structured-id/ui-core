@@ -256,8 +256,27 @@
             hint="Set at application creation"
           />
 
-          <!-- Back-channel logout retries (sessions only exist for user clients) -->
+          <!-- Back-channel logout (sessions only exist for user clients) -->
           <template v-if="client.type !== ApplicationType.API">
+            <div class="text-subtitle2 q-mt-md">Back-Channel Logout URI</div>
+            <q-input
+              v-model="protocolForm.logoutUri"
+              type="url"
+              outlined
+              dense
+              clearable
+              :readonly="isSystem"
+              :rules="[logoutUriRule]"
+              placeholder="https://app.example.com/backchannel-logout"
+              hint="Where the server posts a logout token when a user's session ends; empty sends none"
+              data-test="logout-uri"
+            />
+            <q-toggle
+              v-model="protocolForm.logoutSessionRequired"
+              :disable="isSystem || !protocolForm.logoutUri?.trim()"
+              label="The application needs the session in each logout token"
+              data-test="logout-session-required"
+            />
             <div class="text-subtitle2 q-mt-md">
               Back-Channel Logout Retries
             </div>
@@ -294,7 +313,7 @@
             color="primary"
             label="Save Protocol"
             no-caps
-            :disable="logoutRetries === null"
+            :disable="logoutRetries === null || logoutUri === null"
             :loading="store.loading"
             @click="saveProtocol"
           />
@@ -681,7 +700,36 @@ const protocolForm = reactive({
   grantTypes: [] as string[],
   allowedScopes: [] as string[],
   logoutRetries: 0 as number | string,
+  logoutUri: "" as string | null,
+  logoutSessionRequired: false,
 });
+
+/**
+ * The entered logout endpoint: "" for none, the URI when it is an absolute
+ * https URL with a host and no fragment or credentials (the server's rule,
+ * OIDC Back-Channel Logout 1.0 §2.2), else null.
+ */
+const logoutUri = computed(() => {
+  const entered = (protocolForm.logoutUri ?? "").trim();
+  if (entered === "") return "";
+  try {
+    const url = new URL(entered);
+    return url.protocol === "https:" &&
+      url.hostname !== "" &&
+      url.hash === "" &&
+      !entered.includes("#") &&
+      url.username === "" &&
+      url.password === ""
+      ? entered
+      : null;
+  } catch {
+    return null;
+  }
+});
+
+const logoutUriRule = () =>
+  logoutUri.value !== null ||
+  "An absolute https URL without a fragment, or empty";
 
 /** The largest back-channel logout retry budget the server accepts. */
 const MAX_LOGOUT_RETRIES = 2147483646;
@@ -777,6 +825,17 @@ follow(
 follow(
   () => client.value?.backchannelLogoutRetries ?? 0,
   (retries) => (protocolForm.logoutRetries = retries),
+);
+follow(
+  () =>
+    [
+      client.value?.backchannelLogoutUri ?? "",
+      client.value?.backchannelLogoutSessionRequired ?? false,
+    ] as const,
+  ([uri, sessionRequired]) => {
+    protocolForm.logoutUri = uri;
+    protocolForm.logoutSessionRequired = sessionRequired;
+  },
 );
 follow(
   () => client.value?.redirectUris ?? [],
@@ -880,7 +939,14 @@ async function saveGeneral() {
 
 async function saveProtocol() {
   const retries = logoutRetries.value;
-  if (retries === null) return;
+  const uri = logoutUri.value;
+  if (retries === null || uri === null) return;
+  // Without an endpoint there is no token whose session it could name.
+  const sessionRequired = uri !== "" && protocolForm.logoutSessionRequired;
+  const endpointChanged =
+    uri !== (client.value?.backchannelLogoutUri ?? "") ||
+    sessionRequired !==
+      (client.value?.backchannelLogoutSessionRequired ?? false);
   await updateClient(
     {
       redirectUris: protocolForm.redirectUris.filter((u) => u.trim()),
@@ -889,6 +955,10 @@ async function saveProtocol() {
       // Left out unless changed: the server keeps a budget that is not sent.
       ...(retries !== client.value?.backchannelLogoutRetries
         ? { backchannelLogoutRetries: retries }
+        : {}),
+      // Sent as a whole when changed; an empty URI removes the endpoint.
+      ...(endpointChanged
+        ? { backchannelLogout: { uri, sessionRequired } }
         : {}),
     },
     "Protocol settings updated",

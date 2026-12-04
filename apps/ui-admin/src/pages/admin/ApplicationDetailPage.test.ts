@@ -246,4 +246,154 @@ describe("ApplicationDetailPage", () => {
       expect(mocks.updateClientRole).not.toHaveBeenCalled();
     });
   });
+
+  describe("back-channel logout endpoint", () => {
+    const APP_PATH = "/admin/applications/01a23f46-a678-74db-ae88-a2943bdba611";
+
+    type Endpoint = { uri?: string; sessionRequired: boolean };
+
+    function application({ uri, sessionRequired }: Endpoint) {
+      return {
+        id: { value: new Uint8Array(16) },
+        name: "Notes",
+        client: {
+          clientId: "sid_notes",
+          type: ApplicationType.WEB,
+          redirectUris: ["https://notes.sid.example.com/callback"],
+          grantTypes: ["authorization_code"],
+          allowedScopes: ["openid"],
+          responseTypes: [],
+          contacts: [],
+          issuer: "https://sid.example.com",
+          tokenEndpointAuthMethod: 0,
+          backchannelLogoutRetries: 5,
+          backchannelLogoutUri: uri,
+          backchannelLogoutSessionRequired: sessionRequired,
+        },
+      };
+    }
+
+    async function mountWith(stored: Endpoint) {
+      mocks.getApplication.mockResolvedValue({
+        response: application(stored),
+      });
+      mocks.updateClientRole.mockImplementation(async (req) => ({
+        response: application(
+          req.backchannelLogout
+            ? {
+                uri: req.backchannelLogout.uri || undefined,
+                sessionRequired: req.backchannelLogout.sessionRequired,
+              }
+            : stored,
+        ),
+      }));
+      const wrapper = await mountAt(APP_PATH);
+      await flushPromises();
+      return wrapper;
+    }
+
+    const uriField = (wrapper: Awaited<ReturnType<typeof mountAt>>) =>
+      wrapper
+        .findAllComponents(quasarStubs.QInput)
+        .find((input) => input.attributes("data-test") === "logout-uri")!;
+
+    const sessionToggle = (wrapper: Awaited<ReturnType<typeof mountAt>>) =>
+      wrapper
+        .findAllComponents(quasarStubs.QToggle)
+        .find(
+          (toggle) =>
+            toggle.attributes("data-test") === "logout-session-required",
+        )!;
+
+    const save = (wrapper: Awaited<ReturnType<typeof mountAt>>) =>
+      wrapper
+        .findAll("button")
+        .find((button) => button.text() === "Save Protocol")!;
+
+    const sent = () => mocks.updateClientRole.mock.calls[0]![0];
+
+    // What is tested: the Protocol section shows the endpoint and session
+    // flag the server stored for the client.
+    it("shows the stored endpoint", async () => {
+      const wrapper = await mountWith({
+        uri: "https://notes.sid.example.com/logout",
+        sessionRequired: true,
+      });
+      expect(uriField(wrapper).props("modelValue")).toBe(
+        "https://notes.sid.example.com/logout",
+      );
+      expect(sessionToggle(wrapper).props("modelValue")).toBe(true);
+    });
+
+    // What is tested: a new endpoint is sent whole with its session flag,
+    // and the stored value it answers is shown.
+    // Bug prevented: a client whose logout endpoint could not be
+    // registered, so its users' sign-outs never reached it.
+    it("registers an endpoint", async () => {
+      const wrapper = await mountWith({ sessionRequired: false });
+      await uriField(wrapper).vm.$emit(
+        "update:modelValue",
+        "https://notes.sid.example.com/logout?tenant=a",
+      );
+      await sessionToggle(wrapper).vm.$emit("update:modelValue", true);
+      await save(wrapper).trigger("click");
+      await flushPromises();
+      expect(mocks.updateClientRole).toHaveBeenCalledTimes(1);
+      expect(sent()).toMatchObject({
+        clientId: "sid_notes",
+        backchannelLogout: {
+          uri: "https://notes.sid.example.com/logout?tenant=a",
+          sessionRequired: true,
+        },
+      });
+      expect(uriField(wrapper).props("modelValue")).toBe(
+        "https://notes.sid.example.com/logout?tenant=a",
+      );
+    });
+
+    // What is tested: clearing the field removes the endpoint, sent as an
+    // empty URI without a session flag.
+    it("removes the endpoint", async () => {
+      const wrapper = await mountWith({
+        uri: "https://notes.sid.example.com/logout",
+        sessionRequired: true,
+      });
+      await uriField(wrapper).vm.$emit("update:modelValue", null);
+      await save(wrapper).trigger("click");
+      await flushPromises();
+      expect(sent().backchannelLogout).toEqual({
+        uri: "",
+        sessionRequired: false,
+      });
+      expect(uriField(wrapper).props("modelValue")).toBe("");
+    });
+
+    // Regression guard: an unchanged endpoint is not resent, or saving
+    // redirect URIs would also rewrite an endpoint changed meanwhile.
+    it("leaves an unchanged endpoint out", async () => {
+      const wrapper = await mountWith({
+        uri: "https://notes.sid.example.com/logout",
+        sessionRequired: false,
+      });
+      await save(wrapper).trigger("click");
+      await flushPromises();
+      expect(mocks.updateClientRole).toHaveBeenCalledTimes(1);
+      expect(sent().backchannelLogout).toBeUndefined();
+    });
+
+    // What is tested: an endpoint the server would refuse on its field is
+    // never sent: plain http, a fragment, credentials, a relative path.
+    it.each([
+      "http://notes.sid.example.com/logout",
+      "https://notes.sid.example.com/logout#top",
+      "https://rp:secret@notes.sid.example.com/logout",
+      "/logout",
+    ])("does not save %s", async (value) => {
+      const wrapper = await mountWith({ sessionRequired: false });
+      await uriField(wrapper).vm.$emit("update:modelValue", value);
+      await save(wrapper).trigger("click");
+      await flushPromises();
+      expect(mocks.updateClientRole).not.toHaveBeenCalled();
+    });
+  });
 });
