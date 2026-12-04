@@ -29,6 +29,7 @@ vi.mock("quasar", () => ({
 
 import { createRouter, createMemoryHistory } from "vue-router";
 import { ApplicationId } from "@structured-id/ids";
+import { ApplicationType } from "@structured-id/proto/sid/v1/projects/projects";
 import ApplicationDetailPage from "./ApplicationDetailPage.vue";
 import { useApplicationsStore } from "#admin/stores/applications";
 import { quasarStubs } from "#admin/test-utils/quasar-stubs";
@@ -155,5 +156,94 @@ describe("ApplicationDetailPage", () => {
     });
     await flushPromises();
     expect(scope().attributes("data-on")).toBe("false");
+  });
+
+  describe("back-channel logout retries", () => {
+    const APP_PATH = "/admin/applications/01a23f46-a678-74db-ae88-a2943bdba611";
+
+    function application(retries: number) {
+      return {
+        id: { value: new Uint8Array(16) },
+        name: "Notes",
+        client: {
+          clientId: "sid_notes",
+          type: ApplicationType.WEB,
+          redirectUris: ["https://notes.sid.example.com/callback"],
+          grantTypes: ["authorization_code"],
+          allowedScopes: ["openid"],
+          responseTypes: [],
+          contacts: [],
+          issuer: "https://sid.example.com",
+          tokenEndpointAuthMethod: 0,
+          backchannelLogoutRetries: retries,
+        },
+      };
+    }
+
+    async function mountWith(retries: number) {
+      mocks.getApplication.mockResolvedValue({
+        response: application(retries),
+      });
+      mocks.updateClientRole.mockImplementation(async (req) => ({
+        response: application(req.backchannelLogoutRetries ?? retries),
+      }));
+      const wrapper = await mountAt(APP_PATH);
+      await flushPromises();
+      return wrapper;
+    }
+
+    const field = (wrapper: Awaited<ReturnType<typeof mountAt>>) =>
+      wrapper
+        .findAllComponents(quasarStubs.QInput)
+        .find((input) => input.attributes("data-test") === "logout-retries")!;
+
+    const save = (wrapper: Awaited<ReturnType<typeof mountAt>>) =>
+      wrapper
+        .findAll("button")
+        .find((button) => button.text() === "Save Protocol")!;
+
+    // What is tested: the Protocol section shows the budget the server stored
+    // for the client, not a default.
+    it("shows the stored budget", async () => {
+      const wrapper = await mountWith(3);
+      expect(field(wrapper).props("modelValue")).toBe(3);
+    });
+
+    // What is tested: a changed budget is sent with the protocol settings,
+    // and the stored value it answers is shown.
+    it("saves a changed budget", async () => {
+      const wrapper = await mountWith(3);
+      await field(wrapper).vm.$emit("update:modelValue", 7);
+      await save(wrapper).trigger("click");
+      await flushPromises();
+      expect(mocks.updateClientRole).toHaveBeenCalledTimes(1);
+      expect(mocks.updateClientRole.mock.calls[0]![0]).toMatchObject({
+        clientId: "sid_notes",
+        backchannelLogoutRetries: 7,
+      });
+      expect(field(wrapper).props("modelValue")).toBe(7);
+    });
+
+    // Regression guard: an unchanged budget must not be resent, or saving
+    // redirect URIs would also rewrite a budget changed meanwhile elsewhere.
+    it("leaves an unchanged budget out", async () => {
+      const wrapper = await mountWith(3);
+      await save(wrapper).trigger("click");
+      await flushPromises();
+      expect(mocks.updateClientRole).toHaveBeenCalledTimes(1);
+      expect(
+        mocks.updateClientRole.mock.calls[0]![0].backchannelLogoutRetries,
+      ).toBeUndefined();
+    });
+
+    // What is tested: a budget outside 0..2147483646 or not whole is never
+    // sent; the server would refuse it on its field.
+    it.each([-1, 2.5, 2147483647, ""])("does not save %s", async (value) => {
+      const wrapper = await mountWith(3);
+      await field(wrapper).vm.$emit("update:modelValue", value);
+      await save(wrapper).trigger("click");
+      await flushPromises();
+      expect(mocks.updateClientRole).not.toHaveBeenCalled();
+    });
   });
 });

@@ -256,6 +256,25 @@
             hint="Set at application creation"
           />
 
+          <!-- Back-channel logout retries (sessions only exist for user clients) -->
+          <template v-if="client.type !== ApplicationType.API">
+            <div class="text-subtitle2 q-mt-md">
+              Back-Channel Logout Retries
+            </div>
+            <q-input
+              v-model.number="protocolForm.logoutRetries"
+              type="number"
+              min="0"
+              :max="MAX_LOGOUT_RETRIES"
+              outlined
+              dense
+              :readonly="isSystem"
+              :rules="[logoutRetriesRule]"
+              hint="Further attempts after the first before a logout notice is kept as failed; logouts already owed keep their count"
+              data-test="logout-retries"
+            />
+          </template>
+
           <!-- Contacts -->
           <template v-if="client.contacts.length">
             <div class="text-subtitle2 q-mt-md">Contacts</div>
@@ -275,6 +294,7 @@
             color="primary"
             label="Save Protocol"
             no-caps
+            :disable="logoutRetries === null"
             :loading="store.loading"
             @click="saveProtocol"
           />
@@ -660,7 +680,26 @@ const protocolForm = reactive({
   redirectUris: [] as string[],
   grantTypes: [] as string[],
   allowedScopes: [] as string[],
+  logoutRetries: 0 as number | string,
 });
+
+/** The largest back-channel logout retry budget the server accepts. */
+const MAX_LOGOUT_RETRIES = 2147483646;
+
+/** The entered retry budget as a whole number in range, or null. */
+const logoutRetries = computed(() => {
+  const value = Number(protocolForm.logoutRetries);
+  return protocolForm.logoutRetries !== "" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= MAX_LOGOUT_RETRIES
+    ? value
+    : null;
+});
+
+const logoutRetriesRule = () =>
+  logoutRetries.value !== null ||
+  `A whole number from 0 to ${MAX_LOGOUT_RETRIES}`;
 
 const scopeForm = reactive({
   allowedScopes: [] as string[],
@@ -734,6 +773,10 @@ function follow<T>(stored: () => T, fill: (value: T) => void) {
 follow(
   () => store.currentApp?.name ?? "",
   (name) => (generalForm.name = name),
+);
+follow(
+  () => client.value?.backchannelLogoutRetries ?? 0,
+  (retries) => (protocolForm.logoutRetries = retries),
 );
 follow(
   () => client.value?.redirectUris ?? [],
@@ -836,11 +879,17 @@ async function saveGeneral() {
 }
 
 async function saveProtocol() {
+  const retries = logoutRetries.value;
+  if (retries === null) return;
   await updateClient(
     {
       redirectUris: protocolForm.redirectUris.filter((u) => u.trim()),
       grantTypes: protocolForm.grantTypes,
       allowedScopes: protocolForm.allowedScopes,
+      // Left out unless changed: the server keeps a budget that is not sent.
+      ...(retries !== client.value?.backchannelLogoutRetries
+        ? { backchannelLogoutRetries: retries }
+        : {}),
     },
     "Protocol settings updated",
   );
