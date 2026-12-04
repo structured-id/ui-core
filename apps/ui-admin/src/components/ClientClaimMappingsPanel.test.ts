@@ -103,6 +103,29 @@ describe("ClientClaimMappingsPanel", () => {
     );
   });
 
+  // What is tested: while a save is pending the mapping fields cannot be
+  // edited, and they can again once it ends.
+  // Bug prevented: edits made after the list was sent were not in the
+  // request and were overwritten by its answer, under a success message.
+  it("locks the fields while a save is pending", async () => {
+    let finish!: (v: unknown) => void;
+    store.updateClientRole.mockReturnValue(
+      new Promise((resolve) => (finish = resolve)),
+    );
+    const view = shown();
+    const target = () =>
+      view.get('[data-test="mapping-target"]').attributes("readonly");
+    expect(target()).toBeUndefined();
+    await view.get('[data-test="mapping-target"]').setValue("org_label");
+
+    await view.get('[data-test="save-mappings"]').trigger("click");
+
+    expect(target()).toBeDefined();
+    finish({});
+    await flushPromises();
+    expect(target()).toBeUndefined();
+  });
+
   // What is tested: removing the last mapping and saving sends an empty
   // list, which clears them.
   it("clears the mappings with an empty list", async () => {

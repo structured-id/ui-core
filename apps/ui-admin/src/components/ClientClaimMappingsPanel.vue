@@ -47,7 +47,7 @@
           dense
           class="col-12 col-sm-4"
           label="Claim name"
-          :readonly="readonly"
+          :readonly="locked"
           data-test="mapping-target"
         />
         <template v-if="row.raw?.source">
@@ -71,7 +71,7 @@
             class="col-12 col-sm-4"
             label="Source"
             :options="SOURCES"
-            :readonly="readonly"
+            :readonly="locked"
             data-test="mapping-source"
             @update:model-value="row.value = ''"
           />
@@ -85,7 +85,7 @@
             class="col-12 col-sm-4"
             label="Field the holder shared"
             :options="HOLDER_FIELDS"
-            :readonly="readonly"
+            :readonly="locked"
             data-test="mapping-value"
           />
           <q-input
@@ -95,7 +95,7 @@
             dense
             class="col-12 col-sm-4"
             :label="row.source === 'literal' ? 'Text' : 'Attribute key'"
-            :readonly="readonly"
+            :readonly="locked"
             data-test="mapping-value"
           />
         </template>
@@ -108,7 +108,7 @@
           class="col-12 col-sm-4"
           label="Change the value"
           :options="TRANSFORMS"
-          :readonly="readonly"
+          :readonly="locked"
           data-test="mapping-transform"
         />
         <q-input
@@ -118,7 +118,7 @@
           dense
           class="col-12 col-sm-4"
           :label="row.transform === 'prefix' ? 'Prefix' : 'Separator'"
-          :readonly="readonly"
+          :readonly="locked"
           data-test="mapping-argument"
         />
         <q-input
@@ -138,7 +138,7 @@
           class="col-12 col-sm-4"
           label="Only with scope"
           hint="Empty: always added"
-          :readonly="readonly"
+          :readonly="locked"
           data-test="mapping-scope"
         />
       </div>
@@ -258,6 +258,10 @@ watch(
   },
   { immediate: true },
 );
+
+// While a save is pending nothing is edited: an edit made after the list
+// was sent would not be in it, and its answer refills the rows.
+const locked = computed(() => props.readonly || saving.value);
 
 const problem = computed(() => problemOf(rows.value));
 const changed = computed(
