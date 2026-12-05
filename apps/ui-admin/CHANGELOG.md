@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.5.0...ui-admin-v0.6.0) (2026-12-05)
+
+
+### Features
+
+* **ui-admin:** register a client's logout endpoint ([#203](https://github.com/structured-id/ui-core/issues/203)) ([472397d](https://github.com/structured-id/ui-core/commit/472397d978df36c92ad9209cae2d6431a3aeaf55))
+
 ## [0.5.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.4.1...ui-admin-v0.5.0) (2026-12-04)
 
 
