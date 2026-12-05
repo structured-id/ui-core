@@ -17,6 +17,15 @@ subjectId, and PrincipalSubjectType is gone.
 
 * password ceremonies on the ZKPP client as a major release ([5ba1e7b](https://github.com/structured-id/ui-core/commit/5ba1e7bac6d8ba42a6a7ad97e890639c24694f13))
 
+## [4.24.0](https://github.com/structured-id/ui-core/compare/v4.23.0...v4.24.0) (2026-12-05)
+
+
+### Features
+
+* **profile:** step up the sign-in page's session with its cookie ([#206](https://github.com/structured-id/ui-core/issues/206)) ([6cf708d](https://github.com/structured-id/ui-core/commit/6cf708dd52c2ed2960705d35c7b0731c0eee652a)), closes [#205](https://github.com/structured-id/ui-core/issues/205)
+* **ui-admin:** register a client's logout endpoint ([#203](https://github.com/structured-id/ui-core/issues/203)) ([472397d](https://github.com/structured-id/ui-core/commit/472397d978df36c92ad9209cae2d6431a3aeaf55))
+* **ui-admin:** set a client's logout retry budget ([#200](https://github.com/structured-id/ui-core/issues/200)) ([487fc03](https://github.com/structured-id/ui-core/commit/487fc03c64c629a3db7d24805d9b4617fe655de6)), closes [#197](https://github.com/structured-id/ui-core/issues/197)
+
 ## [4.23.0](https://github.com/structured-id/ui-core/compare/v4.22.1...v4.23.0) (2026-12-04)
 
 
