@@ -19,5 +19,8 @@ export * from "./signInEntry";
 // A browser sign-in owing its second factor
 export * from "./pendingSignIn";
 
+// The step-up the issuer offered the sign-in page's live session
+export * from "./signInStepUp";
+
 // Auth helper
 export { authMeta } from "./auth";

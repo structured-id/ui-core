@@ -87,6 +87,7 @@ import {
   pendingSignInMeta,
   type PendingSignIn,
 } from "../pendingSignIn";
+import { endSignInStepUp, signInStepUpMeta } from "../signInStepUp";
 
 /** The history evaluator: in CE served beside the credential service. */
 function evaluator(): PasswordHistoryEvaluatorServiceClient {
@@ -708,13 +709,25 @@ export type StepUpChallengeResult = WithId<
   StepUpChallengeId | undefined
 >;
 
-/** Request a step-up challenge for the session the bearer token holds. */
+/**
+ * Who steps up: the session the bearer token holds, or the sign-in page's
+ * session, named by its cookie with the CSRF token of the step-up the issuer
+ * offered it.
+ */
+export type SteppingUp = "token" | "sign-in";
+
+function stepUpMeta(by: SteppingUp): Record<string, string> {
+  return by === "sign-in" ? signInStepUpMeta() : authMeta();
+}
+
+/** Request a step-up challenge for the session `by` names. */
 export async function requestStepUp(
   method: StepUpMethod,
+  by: SteppingUp = "token",
 ): Promise<StepUpChallengeResult> {
   const { response } = await client().requestStepUp(
     { method },
-    { meta: authMeta() },
+    { meta: stepUpMeta(by) },
   );
   return {
     ...response,
@@ -723,8 +736,11 @@ export async function requestStepUp(
 }
 
 /**
- * Elevate the bearer token's session with `proof`; `challengeId` is the
- * challenge's (absent for a 1-phase method).
+ * Elevate the session `by` names with `proof`; `challengeId` is the
+ * challenge's (absent for a 1-phase method). The new credential arrives
+ * outside the answer: the sign-in page's as its session cookie. A sign-in
+ * step-up that answered ends its offer; a failure keeps it, so a lost answer
+ * is repeated with the same token.
  */
 export async function completeStepUp(
   method: StepUpMethod,
@@ -734,6 +750,7 @@ export async function completeStepUp(
     webauthnAssertion?: Uint8Array;
     recoveryCode?: string;
   },
+  by: SteppingUp = "token",
 ): Promise<CompleteStepUpResponse> {
   const { response } = await client().completeStepUp(
     {
@@ -750,8 +767,9 @@ export async function completeStepUp(
             ? { oneofKind: "recoveryCode", recoveryCode: proof.recoveryCode }
             : { oneofKind: undefined },
     },
-    { meta: authMeta() },
+    { meta: stepUpMeta(by) },
   );
+  if (by === "sign-in") endSignInStepUp();
   return response;
 }
 
