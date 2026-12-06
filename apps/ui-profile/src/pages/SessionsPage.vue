@@ -16,7 +16,7 @@ import { onMounted, ref, shallowRef } from "vue";
 import type { SessionId } from "@structured-id/ids";
 import {
   SessionList,
-  fetchSessions,
+  fetchSessionListing,
   revokeSession,
   type ReportedSession,
   type Session,
@@ -33,7 +33,7 @@ async function load() {
   loading.value = true;
   error.value = null;
   try {
-    const listing = await fetchSessions();
+    const listing = await fetchSessionListing();
     sessions.value = listing.sessions;
     applicationSessions.value = listing.applicationSessions;
   } catch (e) {

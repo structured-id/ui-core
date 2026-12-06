@@ -13,6 +13,7 @@ import {
   fetchCredentials,
   fetchCurrentProfile,
   fetchPrincipals,
+  fetchSessionListing,
   fetchSessions,
   removePrincipal,
   revokeCredential,
@@ -94,9 +95,8 @@ describe("own listings", () => {
       ],
       applicationSessions: [],
     });
-    const {
-      sessions: [onDevice, without],
-    } = await fetchSessions();
+    // The published reading keeps answering the sessions alone.
+    const [onDevice, without] = await fetchSessions();
     expect(onDevice.id.equals(SESSION)).toBe(true);
     expect(onDevice.deviceId?.equals(DEVICE)).toBe(true);
     expect(without.deviceId).toBeUndefined();
@@ -133,7 +133,7 @@ describe("own listings", () => {
         },
       ],
     });
-    const { sessions, applicationSessions } = await fetchSessions();
+    const { sessions, applicationSessions } = await fetchSessionListing();
     expect(sessions).toHaveLength(1);
     expect(applicationSessions.map((r) => r.applicationSession)).toEqual([
       "local-1",
@@ -160,7 +160,7 @@ describe("own listings", () => {
       sessions: [],
       applicationSessions: [{ sessionId: MALFORMED, clientId: "notes" }],
     });
-    await expect(fetchSessions()).rejects.toBeInstanceOf(IdError);
+    await expect(fetchSessionListing()).rejects.toBeInstanceOf(IdError);
     answers("listPrincipals", {
       principals: [{ id: PRINCIPAL.toWire(), sourceEmailId: MALFORMED }],
     });

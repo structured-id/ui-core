@@ -127,7 +127,12 @@ export interface SessionListing {
 }
 
 /** The caller's own sessions. */
-export async function fetchSessions(): Promise<SessionListing> {
+export async function fetchSessions(): Promise<Session[]> {
+  return (await fetchSessionListing()).sessions;
+}
+
+/** The caller's own sessions with what sites reported under them. */
+export async function fetchSessionListing(): Promise<SessionListing> {
   const { response } = await client().listSessions({}, { meta: authMeta() });
   return {
     sessions: response.sessions.map((s) => ({
