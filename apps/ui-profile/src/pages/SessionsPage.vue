@@ -2,6 +2,7 @@
   <q-page padding class="page">
     <session-list
       :sessions="sessions"
+      :application-sessions="applicationSessions"
       :loading="loading"
       :error="error"
       :revoking="revoking"
@@ -17,11 +18,13 @@ import {
   SessionList,
   fetchSessions,
   revokeSession,
+  type ReportedSession,
   type Session,
 } from "@structured-id/ui-core/profile";
 import { refusalMessage } from "@structured-id/ui-core";
 
 const sessions = shallowRef<Session[]>([]);
+const applicationSessions = shallowRef<ReportedSession[]>([]);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const revoking = shallowRef<SessionId | null>(null);
@@ -30,7 +33,9 @@ async function load() {
   loading.value = true;
   error.value = null;
   try {
-    sessions.value = await fetchSessions();
+    const listing = await fetchSessions();
+    sessions.value = listing.sessions;
+    applicationSessions.value = listing.applicationSessions;
   } catch (e) {
     error.value = refusalMessage(e, "Your sessions cannot be loaded");
   } finally {
