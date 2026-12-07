@@ -31,6 +31,11 @@ import {
   CredentialType,
   AuthenticatorAttachment,
 } from "@structured-id/proto/sid/v1/identity/identity";
+import {
+  type ReportedApplicationSession as WireReportedSession,
+  ApplicationSessionState,
+  ApplicationTermination,
+} from "@structured-id/proto/sid/v1/authn/reported_session";
 import { Timestamp } from "@structured-id/proto/google/protobuf/timestamp";
 import { authMeta } from "../auth";
 import type { WithId } from "./useAuthApi";
@@ -101,14 +106,45 @@ export type Session = WithId<
   DeviceId | undefined
 >;
 
+/**
+ * A local application session a site reported under one of the caller's
+ * sessions, with the issued session's typed id.
+ */
+export type ReportedSession = WithId<
+  WireReportedSession,
+  "sessionId",
+  SessionId
+>;
+
+/**
+ * The caller's own sessions and what sites reported under them. A report
+ * may name a session no longer listed: the issuer ended it and the site's
+ * termination is still shown.
+ */
+export interface SessionListing {
+  sessions: Session[];
+  applicationSessions: ReportedSession[];
+}
+
 /** The caller's own sessions. */
 export async function fetchSessions(): Promise<Session[]> {
+  return (await fetchSessionListing()).sessions;
+}
+
+/** The caller's own sessions with what sites reported under them. */
+export async function fetchSessionListing(): Promise<SessionListing> {
   const { response } = await client().listSessions({}, { meta: authMeta() });
-  return response.sessions.map((s) => ({
-    ...s,
-    id: required(SessionId, s.id),
-    deviceId: optional(DeviceId, s.deviceId),
-  }));
+  return {
+    sessions: response.sessions.map((s) => ({
+      ...s,
+      id: required(SessionId, s.id),
+      deviceId: optional(DeviceId, s.deviceId),
+    })),
+    applicationSessions: response.applicationSessions.map((r) => ({
+      ...r,
+      sessionId: required(SessionId, r.sessionId),
+    })),
+  };
 }
 
 export async function revokeSession(id: SessionId): Promise<void> {
@@ -184,5 +220,7 @@ export {
   PrincipalType,
   CredentialType,
   AuthenticatorAttachment,
+  ApplicationSessionState,
+  ApplicationTermination,
   Timestamp,
 };
