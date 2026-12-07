@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.4.0...ui-profile-v0.5.0) (2026-12-07)
+
+
+### Features
+
+* **profile:** show what sites reported on the Sessions page ([#208](https://github.com/structured-id/ui-core/issues/208)) ([d47ebf9](https://github.com/structured-id/ui-core/commit/d47ebf9d1ae6c2ff26c6ceeaa8f229dbfe9bddeb)), closes [#207](https://github.com/structured-id/ui-core/issues/207)
+
 ## [0.4.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.3.0...ui-profile-v0.4.0) (2026-12-05)
 
 
