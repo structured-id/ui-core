@@ -14,7 +14,10 @@
 # Each has its own release PR, whose branch names the package: a PR shared
 # by both is not released when only the root package changed, because
 # release-please then reads it as a single release and requires the branch
-# to name its component.
+# to name its component. Every release PR changes the shared manifest, so
+# merging one makes the others conflict; `always-update` in the config has
+# each run rebuild the open release PRs from main even when their body is
+# unchanged.
 #
 # npm trusted publishing (OIDC) is configured for this workflow file and the
 # `release` environment, per package:
