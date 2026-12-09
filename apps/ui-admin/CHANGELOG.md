@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.8.0...ui-admin-v0.9.0) (2026-12-09)
+
+
+### Features
+
+* **admin:** let an extended console set its password client ([#228](https://github.com/structured-id/ui-core/issues/228)) ([7f1547d](https://github.com/structured-id/ui-core/commit/7f1547d1c8969a6d6d1cb344056a46e65d99b269)), closes [#227](https://github.com/structured-id/ui-core/issues/227)
+
 ## [0.8.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.7.0...ui-admin-v0.8.0) (2026-12-09)
 
 
