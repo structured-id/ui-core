@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.5.0...ui-profile-v0.6.0) (2026-12-09)
+
+
+### Features
+
+* **admin:** create a hosted site's local administrator account ([#221](https://github.com/structured-id/ui-core/issues/221)) ([35b8415](https://github.com/structured-id/ui-core/commit/35b84156e3c40189c5eb61fd92fce2861bfec8d0)), closes [#220](https://github.com/structured-id/ui-core/issues/220)
+
 ## [0.5.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.4.0...ui-profile-v0.5.0) (2026-12-07)
 
 
