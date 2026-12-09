@@ -48,10 +48,32 @@ describe("console set-up", () => {
     await setupConsoleTransports();
     expect(mocks.initInstallationSession).toHaveBeenCalledWith(
       "https://sid.example.com",
+      undefined,
     );
     expect(mocks.useApiTransport).toHaveBeenCalledWith({
       name: "installation",
     });
+    vi.unstubAllGlobals();
+  });
+
+  // A hosted site's console also learns the sign-in start its host names.
+  it("takes the sign-in start the configuration names", async () => {
+    const site = "https://sid.example.com/i/c33049901234268c3b5523658a5fb92b";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          installationUrl: site,
+          signInUrl: `${site}/auth/federation/start`,
+        }),
+      }),
+    );
+    await setupConsoleTransports();
+    expect(mocks.initInstallationSession).toHaveBeenCalledWith(
+      site,
+      `${site}/auth/federation/start`,
+    );
     vi.unstubAllGlobals();
   });
 
@@ -62,6 +84,7 @@ describe("console set-up", () => {
     await setupConsoleTransports();
     expect(mocks.initInstallationSession).toHaveBeenCalledWith(
       window.location.origin,
+      undefined,
     );
     vi.unstubAllGlobals();
   });
@@ -78,7 +101,9 @@ describe("console set-up", () => {
   });
 
   // Signed out, a page that needs a session sends the user to the
-  // installation's sign-in.
+  // installation's sign-in, naming that page to come back to. Bug
+  // prevented: a deep link lost to the console's start page after signing
+  // in.
   it("sends a signed-out user to the installation's sign-in", async () => {
     mocks.checkInstallationSession.mockResolvedValueOnce(null);
     const assign = vi.fn();
@@ -88,6 +113,9 @@ describe("console set-up", () => {
     void r.push("/users");
     await vi.waitFor(() => expect(assign).toHaveBeenCalled());
     expect(assign).toHaveBeenCalledWith("https://sid.example.com/account/");
+    expect(mocks.installationSignInUrl).toHaveBeenCalledWith(
+      `${window.location.origin}/admin/users`,
+    );
     expect(mocks.auth.setInstallationSession).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });

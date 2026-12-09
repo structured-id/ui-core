@@ -264,7 +264,8 @@ export interface ConsoleExtension {
 /**
  * The console's routes, relative to its base (the router's history base):
  * the CE pages and any `extension` pages under the console layout, whose
- * menu lists both, plus the not-found page. An extended console (EE) builds
+ * menu lists both, plus the signed-out and not-found pages. An extended
+ * console (EE) builds
  * its router from this rather than copying the CE route table.
  */
 export function adminRoutes(
@@ -281,6 +282,12 @@ export function adminRoutes(
           : {}),
       },
       children: [...consolePages, ...(extension.pages ?? [])],
+    },
+    {
+      path: "/signed-out",
+      name: "signed-out",
+      component: () => import("#admin/pages/SignedOutPage.vue"),
+      meta: { public: true },
     },
     {
       path: "/:catchAll(.*)*",
