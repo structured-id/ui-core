@@ -133,6 +133,11 @@
       </q-card>
     </div>
 
+    <!-- The local administrator account of a centrally managed site -->
+    <div v-if="work.offered" class="col-12">
+      <InstallationWorkCard />
+    </div>
+
     <!-- Counts -->
     <div
       v-for="stat in statCards"
@@ -227,7 +232,9 @@
 import { ref, computed, onMounted } from "vue";
 import { copyToClipboard, useQuasar } from "quasar";
 import { useOrganizationsStore } from "#admin/stores/organizations";
+import { useInstallationWorkStore } from "#admin/stores/installationWork";
 import { shown } from "#admin/ids";
+import InstallationWorkCard from "#admin/components/InstallationWorkCard.vue";
 
 defineProps<{
   /**
@@ -239,6 +246,7 @@ defineProps<{
 }>();
 
 const store = useOrganizationsStore();
+const work = useInstallationWorkStore();
 const $q = useQuasar();
 
 const info = computed(() => store.siteInfo);
@@ -306,5 +314,6 @@ async function copyOrganizationId() {
 
 onMounted(() => {
   store.fetchSiteInfo();
+  work.fetchOffered();
 });
 </script>

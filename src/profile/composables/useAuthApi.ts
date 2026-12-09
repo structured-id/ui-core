@@ -889,11 +889,24 @@ export async function getPasswordPolicy(): Promise<GetZkppPolicyResponse> {
 
 /**
  * What admits a registration: the claim token of an installation that has no
- * administrator yet, or an invite code while enrollment is invite-only.
+ * administrator yet, an invite code while enrollment is invite-only, or the
+ * CSRF token of the enrollment context the installation opened for an
+ * account it assigned (its cookie travels with the request), which enrolls
+ * that account's first password.
  */
 export interface RegistrationAdmission {
   claimToken?: string;
   inviteCode?: string;
+  enrollmentCsrf?: string;
+}
+
+/** The headers a registration step sends for `admission`. */
+function admissionMeta(
+  admission: RegistrationAdmission,
+): Record<string, string> | undefined {
+  return admission.enrollmentCsrf
+    ? { "x-csrf-token": admission.enrollmentCsrf }
+    : undefined;
 }
 
 /**
@@ -905,12 +918,15 @@ export async function opaqueZkppRegistrationStart(
   registrationRequest: Uint8Array,
   admission: RegistrationAdmission = {},
 ): Promise<OpaqueZkppRegistrationStartResponse> {
-  const { response } = await client().opaqueZkppRegistrationStart({
-    principal,
-    registrationRequest,
-    claimToken: admission.claimToken,
-    inviteCode: admission.inviteCode,
-  });
+  const { response } = await client().opaqueZkppRegistrationStart(
+    {
+      principal,
+      registrationRequest,
+      claimToken: admission.claimToken,
+      inviteCode: admission.inviteCode,
+    },
+    { meta: admissionMeta(admission) },
+  );
   return response;
 }
 
@@ -920,17 +936,24 @@ export type RegistrationFinishResult = WithId<
   CredentialId
 >;
 
-/** Finish a registration with the record and, when the client proved, the proof. */
+/**
+ * Finish a registration with the record and, when the client proved, the
+ * proof, under the same `admission` its start had.
+ */
 export async function opaqueZkppRegistrationFinish(
   operationId: Uint8Array,
   registrationRecord: Uint8Array,
   proof?: PasswordRegistrationProof,
+  admission: RegistrationAdmission = {},
 ): Promise<RegistrationFinishResult> {
-  const { response } = await client().opaqueZkppRegistrationFinish({
-    operationId: operation(operationId),
-    registrationRecord,
-    proof,
-  });
+  const { response } = await client().opaqueZkppRegistrationFinish(
+    {
+      operationId: operation(operationId),
+      registrationRecord,
+      proof,
+    },
+    { meta: admissionMeta(admission) },
+  );
   return {
     ...response,
     credentialId: required(CredentialId, response.credentialId),

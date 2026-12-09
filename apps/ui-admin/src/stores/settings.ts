@@ -35,6 +35,7 @@ import type {
 } from "@structured-id/proto/sid/v1/admin/security";
 import { getAccountTransport, refusalMessage } from "@structured-id/ui-core";
 import { Empty } from "@structured-id/proto/google/protobuf/empty";
+import { consoleIssuerHandle } from "#admin/console";
 
 function getRealmClient() {
   return new RealmServiceClient(getAccountTransport());
@@ -268,7 +269,10 @@ export const useSettingsStore = defineStore("settings", () => {
     loading.value = true;
     error.value = null;
     try {
-      const { response } = await getKeyClient().listKeys(Empty.create());
+      // The keys of the issuer the console administers.
+      const { response } = await getKeyClient().listKeys({
+        issuerHandle: consoleIssuerHandle(),
+      });
       keys.value = response.keys;
     } catch (err) {
       error.value = err instanceof Error ? err.message : "Failed to load keys";

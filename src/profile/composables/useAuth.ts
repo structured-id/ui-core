@@ -407,6 +407,7 @@ export function createAuth(loadClient: ZkppClientLoader) {
       done.operationId,
       done.record,
       done.proof,
+      admission,
     );
     plan.finish();
     return { credentialId: finished.credentialId };

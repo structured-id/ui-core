@@ -3,6 +3,7 @@ import { RpcError } from "@protobuf-ts/runtime-rpc";
 import { CredentialId, OtpSessionId } from "@structured-id/ids";
 import {
   endEmailRegistration,
+  opaqueZkppRegistrationFinish,
   opaqueZkppRegistrationStart,
   passkeyRegistrationFinish,
   passkeyRegistrationStart,
@@ -85,6 +86,41 @@ describe("a password registration start", () => {
       registrationRequest: request,
       claimToken: "sidclaim_x",
       inviteCode: undefined,
+    });
+    // Without an enrollment context nothing extra is sent.
+    expect(lastCall("opaqueZkppRegistrationStart")[1]).toEqual({
+      meta: undefined,
+    });
+  });
+
+  // The first password of an account the installation assigned: its
+  // enrollment context's cookie alone admits neither step, so each sends the
+  // CSRF token the installation answered with the context. Bug prevented:
+  // the finish sent without it, refused after the proof was made.
+  it("sends the enrollment context's CSRF token with both steps", async () => {
+    call("opaqueZkppRegistrationStart").mockResolvedValue({ response: {} });
+    call("opaqueZkppRegistrationFinish").mockResolvedValue({
+      response: { credentialId: CREDENTIAL.toWire() },
+    });
+    const admission = { enrollmentCsrf: "csrf-e" };
+
+    await opaqueZkppRegistrationStart(
+      "local_admin",
+      new Uint8Array([7]),
+      admission,
+    );
+    await opaqueZkppRegistrationFinish(
+      new Uint8Array(16),
+      new Uint8Array([8]),
+      undefined,
+      admission,
+    );
+
+    expect(lastCall("opaqueZkppRegistrationStart")[1]).toEqual({
+      meta: { "x-csrf-token": "csrf-e" },
+    });
+    expect(lastCall("opaqueZkppRegistrationFinish")[1]).toEqual({
+      meta: { "x-csrf-token": "csrf-e" },
     });
   });
 });

@@ -6,6 +6,7 @@ import { RpcError } from "@protobuf-ts/runtime-rpc";
 const mocks = vi.hoisted(() => ({
   checkInstallationSession: vi.fn(),
   initInstallationSession: vi.fn(),
+  initGrpc: vi.fn(),
   useApiTransport: vi.fn(),
   installationTransport: vi.fn(() => ({ name: "installation" })),
   installationSignInUrl: vi.fn<(page: string) => string | null>(
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@structured-id/ui-core", () => ({
   checkInstallationSession: mocks.checkInstallationSession,
+  initGrpc: mocks.initGrpc,
   initInstallationSession: mocks.initInstallationSession,
   installationSignInUrl: mocks.installationSignInUrl,
   installationTransport: mocks.installationTransport,
@@ -23,7 +25,12 @@ vi.mock("@structured-id/ui-core", () => ({
   useAuthStore: () => mocks.auth,
 }));
 
-import { guardConsole, retryPage, setupConsoleTransports } from "./console";
+import {
+  consoleIssuerHandle,
+  guardConsole,
+  retryPage,
+  setupConsoleTransports,
+} from "./console";
 
 const blank = { render: () => null };
 const router = () =>
@@ -183,6 +190,35 @@ describe("console set-up", () => {
     });
   });
 
+  // The installation's sign-in surface sits at the same `/api` and carries
+  // no session CSRF: the local Work's first password is admitted by its
+  // enrollment context's own token. Bug prevented: the registration steps
+  // sent through the session transport, whose session token replaced the
+  // context's, so the first password was always refused.
+  it("serves the installation's sign-in surface at its /api", async () => {
+    const site = "https://sid.example.com/i/c33049901234268c3b5523658a5fb92b/";
+    configured({ installationUrl: site });
+    await setupConsoleTransports();
+    expect(mocks.initGrpc).toHaveBeenCalledWith({
+      baseUrl: "https://sid.example.com/i/c33049901234268c3b5523658a5fb92b/api",
+    });
+  });
+
+  // The issuer the console administers is addressed by its handle on a
+  // shared host and by none at an installation's root. Bug prevented: a
+  // hosted console listing the root issuer's signing keys.
+  it("names the issuer it administers", async () => {
+    configured({
+      installationUrl:
+        "https://sid.example.com/i/c33049901234268c3b5523658a5fb92b",
+    });
+    await setupConsoleTransports();
+    expect(consoleIssuerHandle()).toBe("c33049901234268c3b5523658a5fb92b");
+    configured({ installationUrl: "https://sid.example.com" });
+    await setupConsoleTransports();
+    expect(consoleIssuerHandle()).toBe("");
+  });
+
   // A hosted site's console also learns the sign-in start its host names,
   // or that it offers none now (null).
   it("takes the sign-in start the configuration names", async () => {
@@ -226,6 +262,7 @@ describe("console set-up", () => {
       await setupConsoleTransports();
       expect(mocks.initInstallationSession).not.toHaveBeenCalled();
       expect(mocks.useApiTransport).not.toHaveBeenCalled();
+      expect(mocks.initGrpc).not.toHaveBeenCalled();
       const r = router();
       await guardConsole(r);
       expect(await opened(r)).toBe("/unavailable");
