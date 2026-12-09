@@ -64,9 +64,18 @@ export const useInstallationWorkStore = defineStore("installationWork", () => {
     }
   }
 
-  /** Forget the context once its password is set or it ended. */
+  /** Forget the context once its password is set. */
   function endEnrollment() {
     enrollment.value = null;
+  }
+
+  /**
+   * Offer the step again after its context ended before the password was
+   * set: the next step opens a new one.
+   */
+  function offerAgain() {
+    enrollment.value = null;
+    answered.value = false;
   }
 
   return {
@@ -78,5 +87,6 @@ export const useInstallationWorkStore = defineStore("installationWork", () => {
     fetchOffered,
     create,
     endEnrollment,
+    offerAgain,
   };
 });

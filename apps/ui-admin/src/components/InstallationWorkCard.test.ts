@@ -90,8 +90,10 @@ describe("InstallationWorkCard", () => {
   });
 
   // A context that ended before the password was set is not retried: the
-  // administrator takes the step again, and nothing else is created.
-  // Bug prevented: an ended context left on screen, failing every attempt.
+  // administrator takes the step again, offered once more, and nothing else
+  // is created. Bug prevented: an ended context left on screen, failing every
+  // attempt, or the card then reading as if the account existed, with no way
+  // to take the step again.
   it("asks to take the step again when its context ended", async () => {
     mocks.register.mockRejectedValueOnce(
       new RpcError("ended", "FAILED_PRECONDITION"),
@@ -104,6 +106,12 @@ describe("InstallationWorkCard", () => {
       false,
     );
     expect(wrapper.text()).toContain("Create the local account again");
+    expect(wrapper.find('[data-test="local-account-exists"]').exists()).toBe(
+      false,
+    );
+    expect(wrapper.find('[data-test="local-account-create"]').exists()).toBe(
+      true,
+    );
   });
 
   // Another administrator's step, or one after the password is set, opens no

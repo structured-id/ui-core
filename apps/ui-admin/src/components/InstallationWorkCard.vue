@@ -153,7 +153,7 @@ async function setPassword() {
     store.endEnrollment();
   } catch (err) {
     if (err instanceof RpcError && err.code === "FAILED_PRECONDITION") {
-      store.endEnrollment();
+      store.offerAgain();
       failure.value =
         "This step ended before the password was set. Create the local account again to continue.";
     } else {
