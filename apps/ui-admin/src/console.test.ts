@@ -78,6 +78,36 @@ describe("trying again", () => {
     vi.unstubAllGlobals();
   });
 
+  // A public page that acts with the installation (signed out, no sign-in
+  // offered) is not opened while the console is unavailable: it shows the
+  // unavailable page instead. Bug prevented: a reloaded signed-out page
+  // whose Sign in button throws because nothing was set up.
+  it("keeps the signed-out page behind an unavailable console", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    await setupConsoleTransports();
+    const r = createRouter({
+      history: createMemoryHistory("/admin/"),
+      routes: [
+        {
+          path: "/signed-out",
+          name: "signed-out",
+          component: blank,
+          meta: { public: true },
+        },
+        {
+          path: "/unavailable",
+          name: "console-unavailable",
+          component: blank,
+          meta: { public: true },
+        },
+      ],
+    });
+    await guardConsole(r);
+    await r.push("/signed-out").catch(() => undefined);
+    expect(r.currentRoute.value.path).toBe("/unavailable");
+    vi.unstubAllGlobals();
+  });
+
   // Only a page of this console: anything else, another origin included,
   // opens the console's start page.
   it("opens only a page of this console", () => {

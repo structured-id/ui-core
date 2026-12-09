@@ -91,9 +91,15 @@ export async function guardConsole(router: Router): Promise<void> {
     }
   }
   router.beforeEach((to) => {
-    if (to.meta.public || to.name === "not-found") return true;
     // The page opened, kept for trying again.
     const from = { from: to.fullPath };
+    // The pages that act with the installation (signing in again) wait for
+    // it like every console page.
+    const acting = to.name === "signed-out" || to.name === "console-no-sign-in";
+    if (unavailable && acting) {
+      return { name: "console-unavailable", query: from };
+    }
+    if (to.meta.public || to.name === "not-found") return true;
     if (unavailable) return { name: "console-unavailable", query: from };
     if (auth.isAuthenticated) return true;
     const page = new URL(router.resolve(to).href, window.location.origin);
