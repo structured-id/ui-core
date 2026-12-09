@@ -108,6 +108,23 @@ describe("trying again", () => {
     vi.unstubAllGlobals();
   });
 
+  // The address checked is the one the browser would load, normalized:
+  // dot segments that climb out of the console's mount (to another site's
+  // console on the same host) open this console's start page instead.
+  it("keeps the normalized address under the console's mount", () => {
+    const r = router();
+    for (const from of [
+      "/../../i/00000000000000000000000000000000/admin/",
+      "/%2e%2e/%2e%2e/i/00000000000000000000000000000000/admin/",
+      "/users/../../other/",
+    ]) {
+      expect(retryPage(r, from), from).toBe("/admin/");
+    }
+    expect(retryPage(r, "/users/../users?tab=keys")).toBe(
+      "/admin/users?tab=keys",
+    );
+  });
+
   // Only a page of this console: anything else, another origin included,
   // opens the console's start page.
   it("opens only a page of this console", () => {

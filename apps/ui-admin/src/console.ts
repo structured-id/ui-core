@@ -112,12 +112,25 @@ export async function guardConsole(router: Router): Promise<void> {
 
 /**
  * The address under the console's mount to load when trying again: the
- * console page `from` names (a path of this console, query kept), else the
- * console's start page. Anything that is no local path of the console, a
- * URL of another origin included, opens the start page.
+ * console page `from` names (query kept), else the console's start page.
+ * The address checked is the one the browser loads, normalized as it would
+ * be (dot segments, encoded ones included): another origin, or a path out
+ * of the console's mount (another site's console on the same host), opens
+ * the start page.
  */
 export function retryPage(router: Router, from: unknown): string {
-  const local =
-    typeof from === "string" && from.startsWith("/") && !from.startsWith("//");
-  return router.resolve(local ? from : "/").href;
+  const startHref = router.resolve("/").href;
+  // A network-path reference (`//host/...`) is no console page.
+  if (
+    typeof from !== "string" ||
+    !from.startsWith("/") ||
+    from.startsWith("//")
+  ) {
+    return startHref;
+  }
+  const start = new URL(startHref, window.location.origin);
+  const page = new URL(router.resolve(from).href, window.location.origin);
+  const inside =
+    page.origin === start.origin && page.pathname.startsWith(start.pathname);
+  return inside ? `${page.pathname}${page.search}` : startHref;
 }
