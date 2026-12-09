@@ -32,8 +32,12 @@ export interface InstallationSession {
 }
 
 let _base: string | null = null;
-/** The sign-in start the console's host names, if any. */
-let _signIn: string | null = null;
+/**
+ * How a signed-out user signs in: at the installation's account pages
+ * (`undefined`), at the start the console's host names (a URL), or nowhere
+ * now, the host offering no sign-in (`null`).
+ */
+let _signIn: string | null | undefined = undefined;
 let _transport: RpcTransport | null = null;
 /** The CSRF token of the session read last; browser-only state. */
 let _csrf: string | null = null;
@@ -61,15 +65,15 @@ function withCsrf<T extends { meta?: Record<string, string | string[]> }>(
  * site's issuer URL). The cookie travels with the calls: the console may be
  * on a sibling host of the same site, whose calls are cross-origin.
  * `signInUrl` is the sign-in start the console's host names for a site
- * reached through its issuer path; without it the installation's account
- * pages sign in.
+ * reached through its issuer path, `null` when that host offers none now;
+ * left out, the installation's account pages sign in.
  */
 export function initInstallationSession(
   installationUrl: string,
-  signInUrl?: string,
+  signInUrl?: string | null,
 ): void {
   _base = installationUrl.replace(/\/+$/, "");
-  _signIn = signInUrl || null;
+  _signIn = signInUrl;
   _csrf = null;
   _transport = new GrpcWebFetchTransport({
     baseUrl: `${_base}/api`,
@@ -143,11 +147,13 @@ function base(): string {
 /**
  * Where a signed-out user signs in to come back to `returnTo`, the page they
  * opened: the start the host names, with `returnTo` as its `rd` (the site
- * checks it is a page of its console), or the installation's account pages.
+ * checks it is a page of its console), or the installation's account pages;
+ * null when the host offers no sign-in now.
  */
-export function installationSignInUrl(returnTo: string): string {
+export function installationSignInUrl(returnTo: string): string | null {
   const own = `${base()}/account/`;
-  if (_signIn === null) return own;
+  if (_signIn === undefined) return own;
+  if (_signIn === null) return null;
   const start = new URL(_signIn);
   start.searchParams.set("rd", returnTo);
   return start.toString();
@@ -156,8 +162,8 @@ export function installationSignInUrl(returnTo: string): string {
 /**
  * The installation's account pages, where the user manages and ends the
  * session the console acts in; null for a site whose host names its own
- * sign-in start, which has none.
+ * sign-in, which has none.
  */
 export function installationAccountUrl(): string | null {
-  return _signIn === null ? `${base()}/account/` : null;
+  return _signIn === undefined ? `${base()}/account/` : null;
 }

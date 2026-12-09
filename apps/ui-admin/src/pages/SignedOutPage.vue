@@ -21,6 +21,11 @@ const router = useRouter();
 
 function signIn() {
   const start = new URL(router.resolve("/").href, window.location.origin);
-  window.location.assign(installationSignInUrl(start.toString()));
+  const signIn = installationSignInUrl(start.toString());
+  if (signIn === null) {
+    void router.push({ name: "console-no-sign-in" });
+    return;
+  }
+  window.location.assign(signIn);
 }
 </script>

@@ -13,8 +13,12 @@ import { consoleBase } from "#admin/base";
 interface ConsoleConfig {
   /** The installation the console administers. */
   installationUrl: string;
-  /** The sign-in start of a site reached through its issuer path. */
-  signInUrl?: string;
+  /**
+   * The sign-in start of a site reached through its issuer path, or `null`
+   * when that host offers none now; left out, the installation's account
+   * pages sign in.
+   */
+  signInUrl?: string | null;
 }
 
 /** `value` when it is a non-empty string. */
@@ -23,40 +27,46 @@ function text(value: unknown): string | undefined {
 }
 
 /**
- * The console's configuration: the `installationUrl` its host's
- * `config.json` names (the console may sit on a sibling host or under a
- * hosted site's issuer path), else the page's own origin, and the sign-in
- * start it names, if any.
+ * The console's configuration as its host serves it in `config.json`: the
+ * installation it administers (the console may sit on a sibling host or
+ * under a hosted site's issuer path) and how a signed-out user signs in.
+ * Null when it cannot be read or names no installation: the page's own
+ * origin is never assumed, since on a shared host it is no site's.
  */
-async function consoleConfig(): Promise<ConsoleConfig> {
+async function consoleConfig(): Promise<ConsoleConfig | null> {
   try {
     const answer = await fetch(`${consoleBase()}config.json`, {
       credentials: "same-origin",
     });
-    if (answer.ok) {
-      const config: unknown = await answer.json();
-      const named =
-        typeof config === "object" && config !== null
-          ? (config as Record<string, unknown>)
-          : {};
-      const installationUrl = text(named.installationUrl);
-      if (installationUrl) {
-        return { installationUrl, signInUrl: text(named.signInUrl) };
-      }
-    }
+    if (!answer.ok) return null;
+    const config: unknown = await answer.json();
+    if (typeof config !== "object" || config === null) return null;
+    const named = config as Record<string, unknown>;
+    const installationUrl = text(named.installationUrl);
+    if (!installationUrl) return null;
+    if (!("signInUrl" in named)) return { installationUrl };
+    return {
+      installationUrl,
+      signInUrl: named.signInUrl === null ? null : text(named.signInUrl),
+    };
   } catch {
-    // An unreadable configuration leaves the page's own origin.
+    return null;
   }
-  return { installationUrl: window.location.origin };
 }
+
+/** Whether the console could not be set up or read its session now. */
+let unavailable = false;
 
 /**
  * Point the console at its installation: every API call goes to the
  * installation's `/api` in its own browser session, with the session's
- * CSRF token. Call before reading the session.
+ * CSRF token. Call before reading the session. Without a usable
+ * configuration nothing is set up and the console shows itself unavailable.
  */
 export async function setupConsoleTransports(): Promise<void> {
   const config = await consoleConfig();
+  unavailable = config === null;
+  if (config === null) return;
   initInstallationSession(config.installationUrl, config.signInUrl);
   useApiTransport(installationTransport());
 }
@@ -64,22 +74,30 @@ export async function setupConsoleTransports(): Promise<void> {
 /**
  * Read the installation session and guard `router`: a page that needs a
  * session, without one, sends the user to the installation's sign-in,
- * naming that page to come back to. The console keeps no token itself; the
- * installation's API decides each call by the session's current authority.
+ * naming that page to come back to, or says that none is offered now. A
+ * console that could not be set up, or could not read the session, shows
+ * itself unavailable and starts no sign-in. The console keeps no token
+ * itself; the installation's API decides each call by the session's
+ * current authority.
  */
 export async function guardConsole(router: Router): Promise<void> {
   const auth = useAuthStore();
-  try {
-    if (await checkInstallationSession()) auth.setInstallationSession();
-  } catch {
-    // Unreachable installation: the guard below sends the user to sign in.
-  }
-  router.beforeEach((to, _from, next) => {
-    if (to.meta.public || to.name === "not-found" || auth.isAuthenticated) {
-      next();
-      return;
+  if (!unavailable) {
+    try {
+      if (await checkInstallationSession()) auth.setInstallationSession();
+    } catch {
+      // Not a signed-out user: the installation could not answer.
+      unavailable = true;
     }
+  }
+  router.beforeEach((to) => {
+    if (to.meta.public || to.name === "not-found") return true;
+    if (unavailable) return { name: "console-unavailable" };
+    if (auth.isAuthenticated) return true;
     const page = new URL(router.resolve(to).href, window.location.origin);
-    window.location.assign(installationSignInUrl(page.toString()));
+    const signIn = installationSignInUrl(page.toString());
+    if (signIn === null) return { name: "console-no-sign-in" };
+    window.location.assign(signIn);
+    return false;
   });
 }

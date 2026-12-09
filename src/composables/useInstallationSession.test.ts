@@ -93,7 +93,7 @@ describe("installation session", () => {
     const site = "https://sid.example.com/i/c33049901234268c3b5523658a5fb92b";
     initInstallationSession(site, `${site}/auth/federation/start`);
     const page = `${site}/admin/applications?tab=oidc`;
-    const start = new URL(installationSignInUrl(page));
+    const start = new URL(installationSignInUrl(page)!);
     expect(`${start.origin}${start.pathname}`).toBe(
       `${site}/auth/federation/start`,
     );
@@ -104,8 +104,18 @@ describe("installation session", () => {
       site,
       "https://sid.example.com/account/login?federated=1",
     );
-    const offered = new URL(installationSignInUrl(page));
+    const offered = new URL(installationSignInUrl(page)!);
     expect(offered.searchParams.get("federated")).toBe("1");
     expect(offered.searchParams.get("rd")).toBe(page);
+  });
+
+  // A host offering no sign-in now names none: never the account pages the
+  // site does not have. Bug prevented: a signed-out user sent to a missing
+  // /account/ while the site's sign-in is unavailable.
+  it("names no sign-in when the host offers none", () => {
+    const site = "https://sid.example.com/i/c33049901234268c3b5523658a5fb92b";
+    initInstallationSession(site, null);
+    expect(installationSignInUrl(`${site}/admin/`)).toBeNull();
+    expect(installationAccountUrl()).toBeNull();
   });
 });
