@@ -68,6 +68,8 @@ export async function guardAccountSession(router: Router): Promise<void> {
       next();
       return;
     }
-    startBffLogin(undefined, to.fullPath);
+    // The page's path on the origin, the installation's path included: the
+    // route's own path starts at `/account`.
+    startBffLogin(undefined, router.resolve(to.fullPath).href);
   });
 }
