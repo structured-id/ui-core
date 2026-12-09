@@ -25,7 +25,12 @@ vi.mock("@structured-id/ui-core", () => ({
   useAuthStore: () => mocks.auth,
 }));
 
-import { guardConsole, retryPage, setupConsoleTransports } from "./console";
+import {
+  consoleIssuerHandle,
+  guardConsole,
+  retryPage,
+  setupConsoleTransports,
+} from "./console";
 
 const blank = { render: () => null };
 const router = () =>
@@ -197,6 +202,21 @@ describe("console set-up", () => {
     expect(mocks.initGrpc).toHaveBeenCalledWith({
       baseUrl: "https://sid.example.com/i/c33049901234268c3b5523658a5fb92b/api",
     });
+  });
+
+  // The issuer the console administers is addressed by its handle on a
+  // shared host and by none at an installation's root. Bug prevented: a
+  // hosted console listing the root issuer's signing keys.
+  it("names the issuer it administers", async () => {
+    configured({
+      installationUrl:
+        "https://sid.example.com/i/c33049901234268c3b5523658a5fb92b",
+    });
+    await setupConsoleTransports();
+    expect(consoleIssuerHandle()).toBe("c33049901234268c3b5523658a5fb92b");
+    configured({ installationUrl: "https://sid.example.com" });
+    await setupConsoleTransports();
+    expect(consoleIssuerHandle()).toBe("");
   });
 
   // A hosted site's console also learns the sign-in start its host names,

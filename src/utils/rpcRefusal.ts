@@ -206,6 +206,9 @@ export const REFUSAL_TEXTS: Readonly<
     "A newer settings revision is already in place.",
   [ErrorReason.DELIVERY_NOT_REPLAYABLE]:
     "This delivery cannot be tried again: it is not failed, or its time has passed.",
+  [ErrorReason.SIGNING_KEY_NOT_YET_PUBLISHED]:
+    "This key was published too recently to take over signing; try again later.",
+  [ErrorReason.SIGNING_KEY_NOT_FOUND]: "This signing key does not exist.",
   [ErrorReason.RATE_LIMIT_EXCEEDED]: "Too many attempts; try again later.",
   [ErrorReason.QUOTA_EXCEEDED]: "A limit is reached; remove something first.",
   [ErrorReason.CONCURRENT_MODIFICATION]:

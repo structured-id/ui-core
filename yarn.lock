@@ -1269,13 +1269,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@structured-id/opaque@npm:^2.2.1":
-  version: 2.2.1
-  resolution: "@structured-id/opaque@npm:2.2.1"
+"@structured-id/opaque@npm:^2.2.2":
+  version: 2.2.2
+  resolution: "@structured-id/opaque@npm:2.2.2"
   dependencies:
     "@noble/curves": "npm:^2.4.0"
     "@noble/hashes": "npm:^2.4.0"
-  checksum: 10c0/fe0b2152dac9e0de9f59c9bf3919b3ff54ba091b4918cbf0f363534a2fe7f4159cff964d83d980117436af386501039cb7ef29c3a40e9e691da25aff4a7b79c7
+  checksum: 10c0/32cf4aa557178b85b0a9d7514ae1b9dbbcd71717fab4b99517ec7c4e51b661f1a7440be4158270236c36f8f69ee2aa8dcde573633bba46e91fdc5fac9bb4c119
   languageName: node
   linkType: hard
 
@@ -1300,6 +1300,7 @@ __metadata:
     "@quasar/app-vite": "npm:^3.10.4"
     "@quasar/extras": "npm:^2.1.0"
     "@structured-id/ids": "npm:^0.12.0"
+    "@structured-id/opaque": "npm:^2.2.2"
     "@structured-id/proto": "npm:^0.32.0"
     "@structured-id/ui-core": "workspace:^"
     "@types/node": "npm:^26.6.6"
@@ -1382,7 +1383,7 @@ __metadata:
     "@quasar/app-vite": "npm:^3.10.4"
     "@quasar/extras": "npm:^2.1.0"
     "@structured-id/ids": "npm:^0.12.0"
-    "@structured-id/opaque": "npm:^2.2.1"
+    "@structured-id/opaque": "npm:^2.2.2"
     "@structured-id/proto": "npm:^0.32.0"
     "@structured-id/ui-core": "workspace:^"
     "@types/node": "npm:^26.6.6"

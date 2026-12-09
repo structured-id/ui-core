@@ -58,6 +58,26 @@ async function consoleConfig(): Promise<ConsoleConfig | null> {
 /** Whether the console could not be set up or read its session now. */
 let unavailable = false;
 
+/** The handle of the issuer the console administers; "" for a root one. */
+let issuerHandle = "";
+
+/**
+ * The handle of the issuer the console's installation is addressed by: the
+ * segment after `/i/` of a site reached through its issuer path, empty for
+ * an installation's root-addressed base issuer.
+ */
+export function consoleIssuerHandle(): string {
+  return issuerHandle;
+}
+
+/** The issuer handle of `installationUrl`, empty for a root address. */
+function handleOf(installationUrl: string): string {
+  const [first, handle] = new URL(installationUrl).pathname
+    .split("/")
+    .filter(Boolean);
+  return first === "i" && handle ? handle : "";
+}
+
 /**
  * Point the console at its installation: every API call goes to the
  * installation's `/api` in its own browser session, with the session's
@@ -74,6 +94,7 @@ export async function setupConsoleTransports(): Promise<void> {
   if (config === null) return;
   initInstallationSession(config.installationUrl, config.signInUrl);
   useApiTransport(installationTransport());
+  issuerHandle = handleOf(config.installationUrl);
   initGrpc({ baseUrl: `${config.installationUrl.replace(/\/+$/, "")}/api` });
 }
 
