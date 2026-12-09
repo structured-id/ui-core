@@ -17,6 +17,13 @@ subjectId, and PrincipalSubjectType is gone.
 
 * password ceremonies on the ZKPP client as a major release ([5ba1e7b](https://github.com/structured-id/ui-core/commit/5ba1e7bac6d8ba42a6a7ad97e890639c24694f13))
 
+## [4.26.0](https://github.com/structured-id/ui-core/compare/v4.25.0...v4.26.0) (2026-12-09)
+
+
+### Features
+
+* **admin:** sign a hosted site's console in at its start ([#215](https://github.com/structured-id/ui-core/issues/215)) ([2ba283b](https://github.com/structured-id/ui-core/commit/2ba283b0978a6e99b0c958be0f2936e09a9a888f)), closes [#214](https://github.com/structured-id/ui-core/issues/214)
+
 ## [4.25.0](https://github.com/structured-id/ui-core/compare/v4.24.0...v4.25.0) (2026-12-07)
 
 
