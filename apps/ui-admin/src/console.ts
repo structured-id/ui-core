@@ -92,12 +92,26 @@ export async function guardConsole(router: Router): Promise<void> {
   }
   router.beforeEach((to) => {
     if (to.meta.public || to.name === "not-found") return true;
-    if (unavailable) return { name: "console-unavailable" };
+    // The page opened, kept for trying again.
+    const from = { from: to.fullPath };
+    if (unavailable) return { name: "console-unavailable", query: from };
     if (auth.isAuthenticated) return true;
     const page = new URL(router.resolve(to).href, window.location.origin);
     const signIn = installationSignInUrl(page.toString());
-    if (signIn === null) return { name: "console-no-sign-in" };
+    if (signIn === null) return { name: "console-no-sign-in", query: from };
     window.location.assign(signIn);
     return false;
   });
+}
+
+/**
+ * The address under the console's mount to load when trying again: the
+ * console page `from` names (a path of this console, query kept), else the
+ * console's start page. Anything that is no local path of the console, a
+ * URL of another origin included, opens the start page.
+ */
+export function retryPage(router: Router, from: unknown): string {
+  const local =
+    typeof from === "string" && from.startsWith("/") && !from.startsWith("//");
+  return router.resolve(local ? from : "/").href;
 }

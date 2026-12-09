@@ -19,16 +19,18 @@
 </template>
 
 <script setup lang="ts">
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
+import { retryPage } from "#admin/console";
 
 // What keeps the console from opening: its site could not be reached or
 // read (`unavailable`), or the site offers no sign-in now (`no-sign-in`).
-// Trying again loads the console's start page afresh.
+// Trying again loads afresh the console page the user opened.
 defineProps<{ reason: "unavailable" | "no-sign-in" }>();
 
 const router = useRouter();
+const route = useRoute();
 
 function retry() {
-  window.location.assign(router.resolve("/").href);
+  window.location.assign(retryPage(router, route.query.from));
 }
 </script>

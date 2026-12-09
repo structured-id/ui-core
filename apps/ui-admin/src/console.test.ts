@@ -23,7 +23,7 @@ vi.mock("@structured-id/ui-core", () => ({
   useAuthStore: () => mocks.auth,
 }));
 
-import { guardConsole, setupConsoleTransports } from "./console";
+import { guardConsole, retryPage, setupConsoleTransports } from "./console";
 
 const blank = { render: () => null };
 const router = () =>
@@ -59,6 +59,40 @@ async function opened(r: ReturnType<typeof router>): Promise<string> {
   await r.push("/users").catch(() => undefined);
   return r.currentRoute.value.path;
 }
+
+describe("trying again", () => {
+  // The unavailable page keeps the console page the user opened, query
+  // included, and trying again opens it under the console's mount. Bug
+  // prevented: "Try again" after an outage landing on the start page
+  // instead of the page the administrator was opening.
+  it("returns to the page the user opened", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    await setupConsoleTransports();
+    const r = router();
+    await guardConsole(r);
+    await r.push("/users?tab=keys").catch(() => undefined);
+    expect(r.currentRoute.value.path).toBe("/unavailable");
+    const from = r.currentRoute.value.query.from;
+    expect(from).toBe("/users?tab=keys");
+    expect(retryPage(r, from)).toBe("/admin/users?tab=keys");
+    vi.unstubAllGlobals();
+  });
+
+  // Only a page of this console: anything else, another origin included,
+  // opens the console's start page.
+  it("opens only a page of this console", () => {
+    const r = router();
+    for (const from of [
+      undefined,
+      "",
+      "//evil.example.com/x",
+      "https://evil.example.com/",
+      ["/users"],
+    ]) {
+      expect(retryPage(r, from)).toBe("/admin/");
+    }
+  });
+});
 
 describe("console set-up", () => {
   beforeEach(() => {
