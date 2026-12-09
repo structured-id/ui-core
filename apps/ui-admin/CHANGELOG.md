@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.6.0...ui-admin-v0.7.0) (2026-12-09)
+
+
+### Features
+
+* **admin:** sign a hosted site's console in at its start ([#215](https://github.com/structured-id/ui-core/issues/215)) ([2ba283b](https://github.com/structured-id/ui-core/commit/2ba283b0978a6e99b0c958be0f2936e09a9a888f)), closes [#214](https://github.com/structured-id/ui-core/issues/214)
+
 ## [0.6.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.5.0...ui-admin-v0.6.0) (2026-12-07)
 
 
