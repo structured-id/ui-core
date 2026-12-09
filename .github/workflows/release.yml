@@ -138,7 +138,19 @@ jobs:
             echo "${NAME}@${PV} is already published; nothing to do."
             exit 0
           fi
-          npm publish --provenance --access public
+          # A version published moments ago is still processed by the
+          # registry and `npm view` does not show it yet: npm answers a
+          # repeat with 409, which means it already holds the version.
+          status=0
+          npm publish --provenance --access public > publish.log 2>&1 || status=$?
+          cat publish.log
+          if [ "${status}" -ne 0 ]; then
+            if grep -q "E409" publish.log; then
+              echo "${NAME}@${PV} is already held by the registry; nothing to do."
+              exit 0
+            fi
+            exit "${status}"
+          fi
 
   # After the root package's job, whichever way it ended: the console's
   # archive requires the root package's current version.
@@ -189,4 +201,14 @@ jobs:
             exit 0
           fi
           yarn pack --out package.tgz
-          npm publish package.tgz --provenance --access public
+          # As for the root package: a 409 means the registry holds it.
+          status=0
+          npm publish package.tgz --provenance --access public > publish.log 2>&1 || status=$?
+          cat publish.log
+          if [ "${status}" -ne 0 ]; then
+            if grep -q "E409" publish.log; then
+              echo "${NAME}@${PV} is already held by the registry; nothing to do."
+              exit 0
+            fi
+            exit "${status}"
+          fi
