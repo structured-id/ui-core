@@ -264,10 +264,9 @@ export interface ConsoleExtension {
 /**
  * The console's routes, relative to its base (the router's history base):
  * the CE pages and any `extension` pages under the console layout, whose
- * menu lists both, plus the signed-out, unavailable and not-found pages. An
- * extended
- * console (EE) builds
- * its router from this rather than copying the CE route table.
+ * menu lists both, plus the signed-out, unavailable and not-found pages in
+ * a layout of their own. An extended console (EE) builds its router from
+ * this rather than copying the CE route table.
  */
 export function adminRoutes(
   extension: ConsoleExtension = {},
@@ -285,29 +284,36 @@ export function adminRoutes(
       children: [...consolePages, ...(extension.pages ?? [])],
     },
     {
-      path: "/signed-out",
-      name: "signed-out",
-      component: () => import("#admin/pages/SignedOutPage.vue"),
+      // The pages shown without the console's session, in a layout of
+      // their own.
+      path: "/",
+      name: "public-layout",
+      component: () => import("#admin/layouts/PublicLayout.vue"),
       meta: { public: true },
-    },
-    {
-      path: "/unavailable",
-      name: "console-unavailable",
-      component: () => import("#admin/pages/ConsoleUnavailablePage.vue"),
-      props: { reason: "unavailable" },
-      meta: { public: true },
-    },
-    {
-      path: "/no-sign-in",
-      name: "console-no-sign-in",
-      component: () => import("#admin/pages/ConsoleUnavailablePage.vue"),
-      props: { reason: "no-sign-in" },
-      meta: { public: true },
-    },
-    {
-      path: "/:catchAll(.*)*",
-      name: "not-found",
-      component: () => import("#admin/pages/ErrorNotFound.vue"),
+      children: [
+        {
+          path: "signed-out",
+          name: "signed-out",
+          component: () => import("#admin/pages/SignedOutPage.vue"),
+        },
+        {
+          path: "unavailable",
+          name: "console-unavailable",
+          component: () => import("#admin/pages/ConsoleUnavailablePage.vue"),
+          props: { reason: "unavailable" },
+        },
+        {
+          path: "no-sign-in",
+          name: "console-no-sign-in",
+          component: () => import("#admin/pages/ConsoleUnavailablePage.vue"),
+          props: { reason: "no-sign-in" },
+        },
+        {
+          path: ":catchAll(.*)*",
+          name: "not-found",
+          component: () => import("#admin/pages/ErrorNotFound.vue"),
+        },
+      ],
     },
   ];
 }

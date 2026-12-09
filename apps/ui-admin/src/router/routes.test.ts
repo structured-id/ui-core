@@ -34,6 +34,31 @@ describe("adminRoutes", () => {
     expect(layout.meta?.nav).toEqual(consoleNav);
   });
 
+  // A page shown without the console's session (signed out, unavailable,
+  // no sign-in offered, not found) renders inside a layout of its own: a
+  // Quasar page outside any layout renders nothing. The console's start page
+  // stays the dashboard. Bug prevented: a blank screen after signing out of
+  // a hosted site's console.
+  it("gives every public page a layout", () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: adminRoutes(),
+    });
+    for (const [path, name] of [
+      ["/signed-out", "signed-out"],
+      ["/unavailable", "console-unavailable"],
+      ["/no-sign-in", "console-no-sign-in"],
+      ["/no/such/page", "not-found"],
+    ]) {
+      const route = router.resolve(path);
+      expect(route.name, path).toBe(name);
+      expect(route.matched.length, path).toBe(2);
+      expect(route.matched[0].name, path).toBe("public-layout");
+      expect(route.meta.public, path).toBe(true);
+    }
+    expect(router.resolve("/").name).toBe("admin-dashboard");
+  });
+
   // Regression: routes and menu entries carried `/admin`, so the console
   // could be served nowhere else. None names a placement now.
   it("names no placement in any route or menu entry", () => {
