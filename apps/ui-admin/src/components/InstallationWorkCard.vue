@@ -110,14 +110,14 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { RpcError } from "@protobuf-ts/runtime-rpc";
-import { loadZkppClient } from "@structured-id/opaque";
 import { createAuth } from "@structured-id/ui-core/profile";
+import { loadPasswordClient } from "#admin/passwordClient";
 import { useInstallationWorkStore } from "#admin/stores/installationWork";
 
 const store = useInstallationWorkStore();
 
-/** The password operations, with the client loaded on first use. */
-const ceremonies = createAuth(() => loadZkppClient());
+/** The password operations, with the console's client loaded on first use. */
+const ceremonies = createAuth(loadPasswordClient);
 
 /** Where a local login of this account works: never on the shared host. */
 const whereItSignsIn =
