@@ -111,26 +111,30 @@ export async function guardConsole(router: Router): Promise<void> {
 }
 
 /**
- * The address under the console's mount to load when trying again: the
- * console page `from` names (query kept), else the console's start page.
- * The address checked is the one the browser loads, normalized as it would
- * be (dot segments, encoded ones included): another origin, or a path out
- * of the console's mount (another site's console on the same host), opens
- * the start page.
+ * The absolute address to load when trying again: the console page `from`
+ * names (query kept), else the console's start page. The address is
+ * checked as the browser normalizes it (dot segments, encoded ones
+ * included), and that very checked URL is what is loaded: another origin,
+ * or a path out of the console's mount (another site's console on the same
+ * host), opens the start page.
  */
 export function retryPage(router: Router, from: unknown): string {
-  const startHref = router.resolve("/").href;
+  const start = new URL(router.resolve("/").href, window.location.origin);
   // A network-path reference (`//host/...`) is no console page.
   if (
     typeof from !== "string" ||
     !from.startsWith("/") ||
     from.startsWith("//")
   ) {
-    return startHref;
+    return start.toString();
   }
-  const start = new URL(startHref, window.location.origin);
-  const page = new URL(router.resolve(from).href, window.location.origin);
+  let page: URL;
+  try {
+    page = new URL(router.resolve(from).href, window.location.origin);
+  } catch {
+    return start.toString();
+  }
   const inside =
     page.origin === start.origin && page.pathname.startsWith(start.pathname);
-  return inside ? `${page.pathname}${page.search}` : startHref;
+  return inside ? page.toString() : start.toString();
 }

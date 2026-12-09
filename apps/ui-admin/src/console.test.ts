@@ -74,7 +74,9 @@ describe("trying again", () => {
     expect(r.currentRoute.value.path).toBe("/unavailable");
     const from = r.currentRoute.value.query.from;
     expect(from).toBe("/users?tab=keys");
-    expect(retryPage(r, from)).toBe("/admin/users?tab=keys");
+    expect(retryPage(r, from)).toBe(
+      `${window.location.origin}/admin/users?tab=keys`,
+    );
     vi.unstubAllGlobals();
   });
 
@@ -112,17 +114,35 @@ describe("trying again", () => {
   // dot segments that climb out of the console's mount (to another site's
   // console on the same host) open this console's start page instead.
   it("keeps the normalized address under the console's mount", () => {
+    const origin = window.location.origin;
     const r = router();
     for (const from of [
       "/../../i/00000000000000000000000000000000/admin/",
       "/%2e%2e/%2e%2e/i/00000000000000000000000000000000/admin/",
       "/users/../../other/",
     ]) {
-      expect(retryPage(r, from), from).toBe("/admin/");
+      expect(retryPage(r, from), from).toBe(`${origin}/admin/`);
     }
     expect(retryPage(r, "/users/../users?tab=keys")).toBe(
-      "/admin/users?tab=keys",
+      `${origin}/admin/users?tab=keys`,
     );
+  });
+
+  // A console at the root of its own host: the address loaded is the very
+  // one checked, absolute, so a normalized path starting with two slashes
+  // stays on this origin. Bug prevented: "/x/..//evil.example.com/y"
+  // normalized to "//evil.example.com/y" and loaded as another host.
+  it("loads the checked address at a root mount", () => {
+    const origin = window.location.origin;
+    const r = createRouter({
+      history: createMemoryHistory("/"),
+      routes: [{ path: "/users", component: blank }],
+    });
+    for (const from of ["/x/..//evil.example.com/y", "/users?tab=keys"]) {
+      const loaded = new URL(retryPage(r, from));
+      expect(loaded.origin, from).toBe(origin);
+    }
+    expect(retryPage(r, "/users?tab=keys")).toBe(`${origin}/users?tab=keys`);
   });
 
   // Only a page of this console: anything else, another origin included,
@@ -136,7 +156,7 @@ describe("trying again", () => {
       "https://evil.example.com/",
       ["/users"],
     ]) {
-      expect(retryPage(r, from)).toBe("/admin/");
+      expect(retryPage(r, from)).toBe(`${window.location.origin}/admin/`);
     }
   });
 });
