@@ -26,6 +26,9 @@
     },
     "./profile": {
       "import": "./src/profile/index.ts"
+    },
+    "./profile/account": {
+      "import": "./src/profile/account/index.ts"
     }
   },
   "files": [

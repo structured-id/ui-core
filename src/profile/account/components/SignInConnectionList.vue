@@ -24,7 +24,7 @@
  * name; choosing one gives its handle. The same block under the sign-in
  * form and under the card that waits for the installation's offer.
  */
-import type { SignInConnection } from "@structured-id/ui-core/profile";
+import type { SignInConnection } from "../../index";
 
 defineProps<{
   connections: SignInConnection[];

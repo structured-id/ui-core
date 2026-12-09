@@ -48,10 +48,10 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useRoute } from "vue-router";
-import { requestPasswordReset } from "@structured-id/ui-core/profile";
-import { withContinuation } from "src/continuation";
-import { normalizePrincipal, refusalMessage } from "@structured-id/ui-core";
-import CeremonyFrame from "src/components/CeremonyFrame.vue";
+import { requestPasswordReset } from "../../index";
+import { withContinuation } from "../continuation";
+import { normalizePrincipal, refusalMessage } from "../../../index";
+import CeremonyFrame from "../components/CeremonyFrame.vue";
 
 // The authorization request the user came from is kept on the way back.
 const route = useRoute();

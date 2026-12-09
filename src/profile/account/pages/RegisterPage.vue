@@ -59,14 +59,14 @@ import {
   type PasswordOperationProgress,
   type RegistrationExtras,
   type RegistrationSettings,
-} from "@structured-id/ui-core/profile";
-import { refusalMessage } from "@structured-id/ui-core";
-import CeremonyFrame from "src/components/CeremonyFrame.vue";
-import { withContinuation } from "src/continuation";
-import { useAuth } from "src/composables/useAuth";
+} from "../../index";
+import { refusalMessage } from "../../../index";
+import CeremonyFrame from "../components/CeremonyFrame.vue";
+import { withContinuation } from "../continuation";
+import { useAccountAuth } from "../config";
 
 const route = useRoute();
-const { register, login, prewarm } = useAuth();
+const { register, login, prewarm } = useAccountAuth();
 const { onLoginSuccess } = useLoginSuccess("/account", {
   issuerOrigin: window.location.origin,
 });

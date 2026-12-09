@@ -26,7 +26,7 @@ const PasskeyError = vi.hoisted(
     },
 );
 
-vi.mock("@structured-id/ui-core/profile", () => ({
+vi.mock("../../index", () => ({
   SecuritySettings: {
     name: "SecuritySettings",
     props: ["credentials"],
@@ -52,18 +52,19 @@ vi.mock("@structured-id/ui-core/profile", () => ({
   webAuthnRegistrationFinish: api.webAuthnRegistrationFinish,
 }));
 
-vi.mock("@structured-id/ui-core", () => ({
+vi.mock("../../../index", () => ({
   PasskeyError,
   createPasskey: api.createPasskey,
   refusalMessage: (_e: unknown, fallback: string) => fallback,
 }));
 
-vi.mock("quasar", () => ({
-  useQuasar: () => ({ notify: api.notify, dialog: vi.fn() }),
-}));
-
-vi.mock("src/composables/useAuth", () => ({
-  useAuth: () => ({ changePassword: vi.fn(), prewarm: vi.fn() }),
+vi.mock("../config", () => ({
+  useAccountAuth: () => ({ changePassword: vi.fn(), prewarm: vi.fn() }),
+  useAccountDialogs: () => ({
+    notify: api.notify,
+    confirm: vi.fn(),
+    prompt: vi.fn(),
+  }),
 }));
 
 import SecurityPage from "./SecurityPage.vue";
@@ -115,10 +116,7 @@ describe("SecurityPage, adding a passkey", () => {
 
     expect(api.createPasskey).toHaveBeenCalledWith(OPTIONS);
     expect(api.webAuthnRegistrationFinish).toHaveBeenCalledWith(CREATED);
-    expect(api.notify).toHaveBeenCalledWith({
-      type: "positive",
-      message: "Passkey added",
-    });
+    expect(api.notify).toHaveBeenCalledWith("positive", "Passkey added");
     expect(api.fetchCredentials).toHaveBeenCalledTimes(2);
     expect(page.find('[data-test="add-passkey-error"]').exists()).toBe(false);
   });

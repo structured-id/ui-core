@@ -100,9 +100,9 @@ import {
   verifyTotp,
   type MfaMethod,
   type MfaVerifyResult,
-} from "@structured-id/ui-core/profile";
-import { base32, refusalMessage, totpKeyUri } from "@structured-id/ui-core";
-import CeremonyFrame from "src/components/CeremonyFrame.vue";
+} from "../../index";
+import { base32, refusalMessage, totpKeyUri } from "../../../index";
+import CeremonyFrame from "../components/CeremonyFrame.vue";
 
 const pending = pendingSignIn();
 const { onLoginSuccess } = useLoginSuccess("/account", {
