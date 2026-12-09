@@ -14,7 +14,7 @@ vi.mock("@structured-id/ui-core/profile", () => ({
   createAuth: () => ({ register: mocks.register }),
 }));
 
-vi.mock("@structured-id/opaque", () => ({ loadZkppClient: vi.fn() }));
+vi.mock("#admin/passwordClient", () => ({ loadPasswordClient: vi.fn() }));
 
 vi.mock("@structured-id/proto/sid/v1/admin/admin.client", () => ({
   AdminServiceClient: class {

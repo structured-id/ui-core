@@ -20,3 +20,4 @@ export {
 export { consoleNav, type AdminNavLink } from "./navigation";
 export { guardConsole, setupConsoleTransports } from "./console";
 export { consoleBase } from "./base";
+export { setPasswordClient } from "./passwordClient";
