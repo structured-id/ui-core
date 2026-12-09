@@ -33,11 +33,11 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useQuasar } from "quasar";
 import { bffLogout, useAuthStore } from "../../../index";
+import { useAccountDialogs } from "../config";
 import type { AccountTab } from "../routes";
 
-const $q = useQuasar();
+const dialogs = useAccountDialogs();
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
@@ -56,10 +56,10 @@ async function signOut() {
   const result = await bffLogout();
   signingOut.value = false;
   if (!result.ended) {
-    $q.notify({
-      type: "negative",
-      message: "Sign-out failed; the session may still be active",
-    });
+    dialogs.notify(
+      "negative",
+      "Sign-out failed; the session may still be active",
+    );
     return;
   }
   auth.logout();

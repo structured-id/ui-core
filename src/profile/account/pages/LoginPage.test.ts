@@ -77,7 +77,7 @@ vi.mock("../../index", () => ({
   },
 }));
 
-vi.mock("../auth", () => ({
+vi.mock("../config", () => ({
   useAccountAuth: () => ({
     login: vi.fn(),
     prewarm: vi.fn().mockResolvedValue(undefined),

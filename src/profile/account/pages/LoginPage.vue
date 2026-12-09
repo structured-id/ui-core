@@ -83,7 +83,7 @@ import {
 } from "../../index";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
 import SignInConnectionList from "../components/SignInConnectionList.vue";
-import { useAccountAuth } from "../auth";
+import { useAccountAuth } from "../config";
 
 const route = useRoute();
 const { login, prewarm } = useAccountAuth();

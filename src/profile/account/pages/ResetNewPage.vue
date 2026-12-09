@@ -62,7 +62,7 @@ import { ResetSessionId } from "@structured-id/ids";
 import { useLoginSuccess, verifyPasswordReset } from "../../index";
 import { refusalMessage } from "../../../index";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
-import { useAccountAuth } from "../auth";
+import { useAccountAuth } from "../config";
 
 type VerifiedReset = Awaited<ReturnType<typeof verifyPasswordReset>>;
 

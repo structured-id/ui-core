@@ -92,7 +92,6 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from "vue";
-import { useQuasar } from "quasar";
 import { CredentialType } from "@structured-id/proto/sid/v1/identity/identity";
 import {
   SecuritySettings,
@@ -108,9 +107,9 @@ import {
   type Principal,
 } from "../../index";
 import { PasskeyError, createPasskey, refusalMessage } from "../../../index";
-import { useAccountAuth } from "../auth";
+import { useAccountAuth, useAccountDialogs } from "../config";
 
-const $q = useQuasar();
+const dialogs = useAccountDialogs();
 const { changePassword: change, prewarm } = useAccountAuth();
 
 const credentials = shallowRef<Credential[]>([]);
@@ -145,35 +144,32 @@ async function load() {
   }
 }
 
-function editLabel(cred: Credential) {
-  $q.dialog({
+async function editLabel(cred: Credential) {
+  const label = await dialogs.prompt({
     title: "Rename",
-    prompt: { model: cred.label ?? "", type: "text" },
-    cancel: true,
-  }).onOk(async (label: string) => {
-    try {
-      await updateCredentialLabel(cred.id, label);
-      await load();
-    } catch (e) {
-      error.value = refusalMessage(e, "The name was not changed");
-    }
+    value: cred.label ?? "",
   });
+  if (label === null) return;
+  try {
+    await updateCredentialLabel(cred.id, label);
+    await load();
+  } catch (e) {
+    error.value = refusalMessage(e, "The name was not changed");
+  }
 }
 
-function confirmRevoke(cred: Credential) {
-  $q.dialog({
+async function confirmRevoke(cred: Credential) {
+  const confirmed = await dialogs.confirm({
     title: "Remove sign-in method",
     message: "It can no longer be used to sign in to this account.",
-    cancel: true,
-    persistent: true,
-  }).onOk(async () => {
-    try {
-      await revokeCredential(cred.id);
-      await load();
-    } catch (e) {
-      error.value = refusalMessage(e, "The sign-in method was not removed");
-    }
   });
+  if (!confirmed) return;
+  try {
+    await revokeCredential(cred.id);
+    await load();
+  } catch (e) {
+    error.value = refusalMessage(e, "The sign-in method was not removed");
+  }
 }
 
 /** Whether this browser can create a passkey at all. */
@@ -193,7 +189,7 @@ async function addPasskey() {
     const started = await webAuthnRegistrationStart();
     const credential = await createPasskey(started.options);
     await webAuthnRegistrationFinish(credential);
-    $q.notify({ type: "positive", message: "Passkey added" });
+    dialogs.notify("positive", "Passkey added");
     await load();
   } catch (e) {
     if (e instanceof PasskeyError) {
@@ -229,7 +225,7 @@ async function changePassword() {
       (p) => (progress.value = p.fraction),
     );
     current.value = next.value = confirm.value = "";
-    $q.notify({ type: "positive", message: "Password changed" });
+    dialogs.notify("positive", "Password changed");
   } catch (e) {
     changeError.value =
       e instanceof WrongCurrentPasswordError

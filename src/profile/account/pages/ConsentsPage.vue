@@ -11,7 +11,6 @@
 
 <script setup lang="ts">
 import { onMounted, ref, shallowRef } from "vue";
-import { useQuasar } from "quasar";
 import {
   ConsentManager,
   disconnectSite,
@@ -19,8 +18,9 @@ import {
   type ConsentInfo,
 } from "../../index";
 import { refusalMessage } from "../../../index";
+import { useAccountDialogs } from "../config";
 
-const $q = useQuasar();
+const dialogs = useAccountDialogs();
 const consents = shallowRef<ConsentInfo[]>([]);
 const loading = ref(true);
 const error = ref<string | null>(null);
@@ -37,21 +37,19 @@ async function load() {
   }
 }
 
-function confirmDisconnect(siteId: string) {
-  $q.dialog({
+async function confirmDisconnect(siteId: string) {
+  const confirmed = await dialogs.confirm({
     title: "Disconnect app",
     message:
       "The app loses the access you granted; it asks again the next time you use it.",
-    cancel: true,
-    persistent: true,
-  }).onOk(async () => {
-    try {
-      await disconnectSite(siteId);
-      await load();
-    } catch (e) {
-      error.value = refusalMessage(e, "The app was not disconnected");
-    }
   });
+  if (!confirmed) return;
+  try {
+    await disconnectSite(siteId);
+    await load();
+  } catch (e) {
+    error.value = refusalMessage(e, "The app was not disconnected");
+  }
 }
 
 onMounted(() => void load());

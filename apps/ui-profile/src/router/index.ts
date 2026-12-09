@@ -1,7 +1,10 @@
 import { defineRouter } from "#q-app";
 import { createRouter } from "vue-router";
 import { reloadOnStaleChunk } from "@structured-id/ui-core";
-import { accountHistory, accountRoutes } from "@structured-id/ui-core/profile";
+import {
+  accountHistory,
+  accountRoutes,
+} from "@structured-id/ui-core/profile/account";
 
 export default defineRouter(function () {
   const router = createRouter({

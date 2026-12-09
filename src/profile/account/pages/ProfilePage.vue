@@ -12,7 +12,6 @@
 
 <script setup lang="ts">
 import { onMounted, ref, shallowRef } from "vue";
-import { useQuasar } from "quasar";
 import {
   ProfileEditor,
   fetchCurrentProfile,
@@ -20,8 +19,9 @@ import {
   type Profile,
 } from "../../index";
 import { refusalMessage } from "../../../index";
+import { useAccountDialogs } from "../config";
 
-const $q = useQuasar();
+const dialogs = useAccountDialogs();
 // Shallow: the profile's typed identifier is a class instance, not state.
 const profile = shallowRef<Profile | null>(null);
 const loading = ref(true);
@@ -51,7 +51,7 @@ async function save(data: {
   error.value = null;
   try {
     profile.value = await updateProfile(profile.value.id, data);
-    $q.notify({ type: "positive", message: "Profile saved" });
+    dialogs.notify("positive", "Profile saved");
   } catch (e) {
     error.value = refusalMessage(e, "Your profile was not saved");
   } finally {

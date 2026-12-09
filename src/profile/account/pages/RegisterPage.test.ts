@@ -45,7 +45,7 @@ vi.mock("../../../index", () => ({
   refusalMessage: (_e: unknown, fallback: string) => fallback,
 }));
 
-vi.mock("../auth", () => ({
+vi.mock("../config", () => ({
   useAccountAuth: () => ({
     register: api.register,
     login: api.login,

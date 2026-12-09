@@ -63,7 +63,7 @@ import {
 import { refusalMessage } from "../../../index";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
 import { withContinuation } from "../continuation";
-import { useAccountAuth } from "../auth";
+import { useAccountAuth } from "../config";
 
 const route = useRoute();
 const { register, login, prewarm } = useAccountAuth();
