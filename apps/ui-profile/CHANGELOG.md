@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.6.0...ui-profile-v0.7.0) (2026-12-09)
+
+
+### Features
+
+* **profile:** share the account application's pages ([#231](https://github.com/structured-id/ui-core/issues/231)) ([5bf6922](https://github.com/structured-id/ui-core/commit/5bf692258bc40fb11b81f502f03de913fbc7ec3a)), closes [#230](https://github.com/structured-id/ui-core/issues/230)
+
 ## [0.6.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.5.0...ui-profile-v0.6.0) (2026-12-09)
 
 
