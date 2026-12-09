@@ -227,7 +227,10 @@ describe("createAuth register", () => {
       "reg-state",
       RESPONSE,
     );
-    expect(api.regFinish).toHaveBeenCalledWith(OPERATION, RECORD, WIRE_PROOF);
+    // The finish runs under the same admission as the start.
+    expect(api.regFinish).toHaveBeenCalledWith(OPERATION, RECORD, WIRE_PROOF, {
+      claimToken: "sidclaim_x",
+    });
     // Regression: the result passed the server's Profile identifier on to
     // the application; even a server still sending one is not forwarded.
     expect(result).toEqual({ credentialId: CRED });
@@ -260,7 +263,12 @@ describe("createAuth register", () => {
       START,
       expect.objectContaining({ history: null }),
     );
-    expect(api.regFinish).toHaveBeenCalledWith(OPERATION, RECORD, undefined);
+    expect(api.regFinish).toHaveBeenCalledWith(
+      OPERATION,
+      RECORD,
+      undefined,
+      {},
+    );
   });
 
   // The user follows the operation by its steps: on this device, the
