@@ -18,8 +18,8 @@ import {
   fetchCurrentProfile,
   updateProfile,
   type Profile,
-} from "@structured-id/ui-core/profile";
-import { refusalMessage } from "@structured-id/ui-core";
+} from "../../index";
+import { refusalMessage } from "../../../index";
 
 const $q = useQuasar();
 // Shallow: the profile's typed identifier is a class instance, not state.

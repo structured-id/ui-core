@@ -106,16 +106,12 @@ import {
   webAuthnRegistrationStart,
   type Credential,
   type Principal,
-} from "@structured-id/ui-core/profile";
-import {
-  PasskeyError,
-  createPasskey,
-  refusalMessage,
-} from "@structured-id/ui-core";
-import { useAuth } from "src/composables/useAuth";
+} from "../../index";
+import { PasskeyError, createPasskey, refusalMessage } from "../../../index";
+import { useAccountAuth } from "../auth";
 
 const $q = useQuasar();
-const { changePassword: change, prewarm } = useAuth();
+const { changePassword: change, prewarm } = useAccountAuth();
 
 const credentials = shallowRef<Credential[]>([]);
 const principals = shallowRef<Principal[]>([]);

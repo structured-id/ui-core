@@ -17,8 +17,8 @@ import {
   disconnectSite,
   listConsents,
   type ConsentInfo,
-} from "@structured-id/ui-core/profile";
-import { refusalMessage } from "@structured-id/ui-core";
+} from "../../index";
+import { refusalMessage } from "../../../index";
 
 const $q = useQuasar();
 const consents = shallowRef<ConsentInfo[]>([]);

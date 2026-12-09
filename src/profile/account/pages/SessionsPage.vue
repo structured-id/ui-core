@@ -20,8 +20,8 @@ import {
   revokeSession,
   type ReportedSession,
   type Session,
-} from "@structured-id/ui-core/profile";
-import { refusalMessage } from "@structured-id/ui-core";
+} from "../../index";
+import { refusalMessage } from "../../../index";
 
 const sessions = shallowRef<Session[]>([]);
 const applicationSessions = shallowRef<ReportedSession[]>([]);

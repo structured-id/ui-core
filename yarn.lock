@@ -1353,6 +1353,7 @@ __metadata:
     libphonenumber-js: "npm:^1.13.15"
     pinia: "npm:^4.1.0"
     prettier: "npm:^3.9.9"
+    quasar: "npm:^2.35.4"
     typescript: "npm:@typescript/typescript6@^6.0.2"
     typescript-eslint: "npm:^8.71.1"
     vite: "npm:^8.3.4"

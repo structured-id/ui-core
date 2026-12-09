@@ -17,12 +17,9 @@
 import { onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { MagicLinkId } from "@structured-id/ids";
-import {
-  useLoginSuccess,
-  verifyMagicLink,
-} from "@structured-id/ui-core/profile";
-import { refusalMessage } from "@structured-id/ui-core";
-import CeremonyFrame from "src/components/CeremonyFrame.vue";
+import { useLoginSuccess, verifyMagicLink } from "../../index";
+import { refusalMessage } from "../../../index";
+import CeremonyFrame from "../components/CeremonyFrame.vue";
 
 const route = useRoute();
 const failure = ref<string | null>(null);

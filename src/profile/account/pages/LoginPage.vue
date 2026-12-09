@@ -72,7 +72,7 @@
 <script setup lang="ts">
 import { onMounted } from "vue";
 import { useRoute } from "vue-router";
-import { withContinuation } from "src/continuation";
+import { withContinuation } from "../continuation";
 import {
   SidLoginForm,
   SidSignInPending,
@@ -80,13 +80,13 @@ import {
   usePasskeySignIn,
   useSignInConnections,
   useSignInOffer,
-} from "@structured-id/ui-core/profile";
-import CeremonyFrame from "src/components/CeremonyFrame.vue";
-import SignInConnectionList from "src/components/SignInConnectionList.vue";
-import { useAuth } from "src/composables/useAuth";
+} from "../../index";
+import CeremonyFrame from "../components/CeremonyFrame.vue";
+import SignInConnectionList from "../components/SignInConnectionList.vue";
+import { useAccountAuth } from "../auth";
 
 const route = useRoute();
-const { login, prewarm } = useAuth();
+const { login, prewarm } = useAccountAuth();
 
 // Back to the authorization request the issuer sent the browser here for
 // (`rd`, validated against this installation's origin), or into the

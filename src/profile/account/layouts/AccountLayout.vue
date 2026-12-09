@@ -14,10 +14,13 @@
         />
       </q-toolbar>
       <q-tabs align="left" no-caps active-color="primary" class="text-grey-8">
-        <q-route-tab to="/account" exact label="Profile" />
-        <q-route-tab to="/account/security" label="Security" />
-        <q-route-tab to="/account/sessions" label="Sessions" />
-        <q-route-tab to="/account/consents" label="Connected apps" />
+        <q-route-tab
+          v-for="tab in tabs"
+          :key="tab.name"
+          :to="{ name: tab.name }"
+          :exact="tab.exact"
+          :label="tab.label"
+        />
       </q-tabs>
     </q-header>
 
@@ -28,12 +31,20 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useQuasar } from "quasar";
-import { bffLogout, useAuthStore } from "@structured-id/ui-core";
+import { bffLogout, useAuthStore } from "../../../index";
+import type { AccountTab } from "../routes";
 
 const $q = useQuasar();
+const route = useRoute();
+const router = useRouter();
 const auth = useAuthStore();
+// The self-service pages this application routes under the layout, in order.
+const tabs = computed(
+  () => (route.matched[0]?.meta.accountTabs as AccountTab[] | undefined) ?? [],
+);
 const signingOut = ref(false);
 
 /**
@@ -52,6 +63,7 @@ async function signOut() {
     return;
   }
   auth.logout();
-  window.location.assign("/account/login");
+  // The account's own sign-in page, under the mount the pages are served at.
+  await router.replace({ name: "login" });
 }
 </script>

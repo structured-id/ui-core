@@ -25,7 +25,7 @@ const page = vi.hoisted(() => ({
   onLoginSuccess: vi.fn(),
 }));
 
-vi.mock("@structured-id/ui-core/profile", () => ({
+vi.mock("../../index", () => ({
   SidLoginForm: {
     name: "SidLoginForm",
     props: ["loginFn", "localLogin", "registerUrl", "passwordSignIn"],
@@ -77,8 +77,8 @@ vi.mock("@structured-id/ui-core/profile", () => ({
   },
 }));
 
-vi.mock("src/composables/useAuth", () => ({
-  useAuth: () => ({
+vi.mock("../auth", () => ({
+  useAccountAuth: () => ({
     login: vi.fn(),
     prewarm: vi.fn().mockResolvedValue(undefined),
   }),

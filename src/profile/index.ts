@@ -24,3 +24,6 @@ export * from "./signInStepUp";
 
 // Auth helper
 export { authMeta } from "./auth";
+
+// The installation account application every Profile delivery builds from
+export * from "./account";

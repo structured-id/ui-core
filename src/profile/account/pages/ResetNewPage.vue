@@ -59,19 +59,16 @@
 import { onMounted, ref, shallowRef } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ResetSessionId } from "@structured-id/ids";
-import {
-  useLoginSuccess,
-  verifyPasswordReset,
-} from "@structured-id/ui-core/profile";
-import { refusalMessage } from "@structured-id/ui-core";
-import CeremonyFrame from "src/components/CeremonyFrame.vue";
-import { useAuth } from "src/composables/useAuth";
+import { useLoginSuccess, verifyPasswordReset } from "../../index";
+import { refusalMessage } from "../../../index";
+import CeremonyFrame from "../components/CeremonyFrame.vue";
+import { useAccountAuth } from "../auth";
 
 type VerifiedReset = Awaited<ReturnType<typeof verifyPasswordReset>>;
 
 const route = useRoute();
 const router = useRouter();
-const { resetPassword, prewarm } = useAuth();
+const { resetPassword, prewarm } = useAccountAuth();
 const { onLoginSuccess } = useLoginSuccess("/account", {
   issuerOrigin: window.location.origin,
 });

@@ -156,9 +156,9 @@ import {
   type ConsentClaim,
   type ConsentDetails,
   type FlowState,
-} from "@structured-id/ui-core/profile";
-import { refusalMessage } from "@structured-id/ui-core";
-import CeremonyFrame from "src/components/CeremonyFrame.vue";
+} from "../../index";
+import { refusalMessage } from "../../../index";
+import CeremonyFrame from "../components/CeremonyFrame.vue";
 
 const route = useRoute();
 const operation =

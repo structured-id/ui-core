@@ -13,11 +13,11 @@ const { SHARING, DECISION } = vi.hoisted(() => ({
   DECISION: { UNSPECIFIED: 0, APPROVE: 1, DENY: 2 },
 }));
 
-vi.mock("@structured-id/ui-core/profile", async () => {
+vi.mock("../../index", async () => {
   // The review reading and the names shown are the library's own.
   const consent = await vi.importActual<
-    typeof import("../../../../src/profile/composables/useConsentApi")
-  >("../../../../src/profile/composables/useConsentApi");
+    typeof import("../../composables/useConsentApi")
+  >("../../composables/useConsentApi");
   return {
     ClaimSharing: SHARING,
     ConsentDecision: DECISION,
@@ -31,7 +31,7 @@ vi.mock("@structured-id/ui-core/profile", async () => {
   };
 });
 
-vi.mock("@structured-id/ui-core", () => ({
+vi.mock("../../../index", () => ({
   refusalMessage: (_e: unknown, fallback: string) => fallback,
 }));
 

@@ -12,7 +12,7 @@ const api = vi.hoisted(() => ({
   onLoginSuccess: vi.fn(),
 }));
 
-vi.mock("@structured-id/ui-core/profile", () => ({
+vi.mock("../../index", () => ({
   AdministratorClaim: { UNSPECIFIED: 0, OPEN: 1, CLAIMED: 2 },
   EnrollmentMode: {
     UNSPECIFIED: 0,
@@ -41,12 +41,12 @@ vi.mock("@structured-id/ui-core/profile", () => ({
   useLoginSuccess: () => ({ onLoginSuccess: api.onLoginSuccess }),
 }));
 
-vi.mock("@structured-id/ui-core", () => ({
+vi.mock("../../../index", () => ({
   refusalMessage: (_e: unknown, fallback: string) => fallback,
 }));
 
-vi.mock("src/composables/useAuth", () => ({
-  useAuth: () => ({
+vi.mock("../auth", () => ({
+  useAccountAuth: () => ({
     register: api.register,
     login: api.login,
     prewarm: vi.fn().mockResolvedValue(undefined),

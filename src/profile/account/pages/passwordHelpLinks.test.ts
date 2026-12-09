@@ -6,7 +6,7 @@ const api = vi.hoisted(() => ({
   getEnrollmentPolicy: vi.fn(),
 }));
 
-vi.mock("@structured-id/ui-core/profile", () => ({
+vi.mock("../../index", () => ({
   AdministratorClaim: { UNSPECIFIED: 0, OPEN: 1, CLAIMED: 2 },
   EnrollmentMode: { UNSPECIFIED: 0, OPEN: 1, INVITE_ONLY: 2, ADMIN_ONLY: 3 },
   SidRegistrationForm: { name: "SidRegistrationForm", template: "<form />" },
@@ -16,13 +16,13 @@ vi.mock("@structured-id/ui-core/profile", () => ({
   useLoginSuccess: () => ({ onLoginSuccess: vi.fn() }),
 }));
 
-vi.mock("@structured-id/ui-core", () => ({
+vi.mock("../../../index", () => ({
   normalizePrincipal: (v: string) => ({ value: v }),
   refusalMessage: (_e: unknown, fallback: string) => fallback,
 }));
 
-vi.mock("src/composables/useAuth", () => ({
-  useAuth: () => ({
+vi.mock("../auth", () => ({
+  useAccountAuth: () => ({
     login: vi.fn(),
     register: vi.fn(),
     prewarm: vi.fn().mockResolvedValue(undefined),

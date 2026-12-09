@@ -26,7 +26,7 @@ const PasskeyError = vi.hoisted(
     },
 );
 
-vi.mock("@structured-id/ui-core/profile", () => ({
+vi.mock("../../index", () => ({
   SecuritySettings: {
     name: "SecuritySettings",
     props: ["credentials"],
@@ -52,7 +52,7 @@ vi.mock("@structured-id/ui-core/profile", () => ({
   webAuthnRegistrationFinish: api.webAuthnRegistrationFinish,
 }));
 
-vi.mock("@structured-id/ui-core", () => ({
+vi.mock("../../../index", () => ({
   PasskeyError,
   createPasskey: api.createPasskey,
   refusalMessage: (_e: unknown, fallback: string) => fallback,
@@ -62,8 +62,8 @@ vi.mock("quasar", () => ({
   useQuasar: () => ({ notify: api.notify, dialog: vi.fn() }),
 }));
 
-vi.mock("src/composables/useAuth", () => ({
-  useAuth: () => ({ changePassword: vi.fn(), prewarm: vi.fn() }),
+vi.mock("../auth", () => ({
+  useAccountAuth: () => ({ changePassword: vi.fn(), prewarm: vi.fn() }),
 }));
 
 import SecurityPage from "./SecurityPage.vue";

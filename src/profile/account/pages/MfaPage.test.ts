@@ -14,7 +14,7 @@ const api = vi.hoisted(() => ({
 }));
 
 // StepUpMethod: TOTP 1, WEBAUTHN 2, RECOVERY_CODE 3.
-vi.mock("@structured-id/ui-core/profile", () => ({
+vi.mock("../../index", () => ({
   SidMfaChallenge: {
     name: "SidMfaChallenge",
     props: ["methods", "title", "subtitle"],
@@ -34,7 +34,7 @@ vi.mock("@structured-id/ui-core/profile", () => ({
   useLoginSuccess: () => ({ onLoginSuccess: api.onLoginSuccess }),
 }));
 
-vi.mock("@structured-id/ui-core", () => ({
+vi.mock("../../../index", () => ({
   base32: () => "SECRET",
   totpKeyUri: () => "otpauth://totp/x",
   refusalMessage: (_e: unknown, fallback: string) => fallback,
