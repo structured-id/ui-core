@@ -9,58 +9,132 @@ import {
 } from "@structured-id/ui-core";
 import { consoleBase } from "#admin/base";
 
+/** What the console's host names in its `config.json`. */
+interface ConsoleConfig {
+  /** The installation the console administers. */
+  installationUrl: string;
+  /**
+   * The sign-in start of a site reached through its issuer path, or `null`
+   * when that host offers none now; left out, the installation's account
+   * pages sign in.
+   */
+  signInUrl?: string | null;
+}
+
+/** `value` when it is a non-empty string. */
+function text(value: unknown): string | undefined {
+  return typeof value === "string" && value ? value : undefined;
+}
+
 /**
- * The installation the console administers: the `installationUrl` its
- * host's `config.json` names (the console may sit on a sibling host), else
- * the page's own origin.
+ * The console's configuration as its host serves it in `config.json`: the
+ * installation it administers (the console may sit on a sibling host or
+ * under a hosted site's issuer path) and how a signed-out user signs in.
+ * Null when it cannot be read or names no installation: the page's own
+ * origin is never assumed, since on a shared host it is no site's.
  */
-async function installationUrl(): Promise<string> {
+async function consoleConfig(): Promise<ConsoleConfig | null> {
   try {
     const answer = await fetch(`${consoleBase()}config.json`, {
       credentials: "same-origin",
     });
-    if (answer.ok) {
-      const config: unknown = await answer.json();
-      const named =
-        typeof config === "object" && config !== null
-          ? (config as Record<string, unknown>).installationUrl
-          : undefined;
-      if (typeof named === "string" && named) return named;
-    }
+    if (!answer.ok) return null;
+    const config: unknown = await answer.json();
+    if (typeof config !== "object" || config === null) return null;
+    const named = config as Record<string, unknown>;
+    const installationUrl = text(named.installationUrl);
+    if (!installationUrl) return null;
+    if (!("signInUrl" in named)) return { installationUrl };
+    return {
+      installationUrl,
+      signInUrl: named.signInUrl === null ? null : text(named.signInUrl),
+    };
   } catch {
-    // An unreadable configuration leaves the page's own origin.
+    return null;
   }
-  return window.location.origin;
 }
+
+/** Whether the console could not be set up or read its session now. */
+let unavailable = false;
 
 /**
  * Point the console at its installation: every API call goes to the
  * installation's `/api` in its own browser session, with the session's
- * CSRF token. Call before reading the session.
+ * CSRF token. Call before reading the session. Without a usable
+ * configuration nothing is set up and the console shows itself unavailable.
  */
 export async function setupConsoleTransports(): Promise<void> {
-  initInstallationSession(await installationUrl());
+  const config = await consoleConfig();
+  unavailable = config === null;
+  if (config === null) return;
+  initInstallationSession(config.installationUrl, config.signInUrl);
   useApiTransport(installationTransport());
 }
 
 /**
  * Read the installation session and guard `router`: a page that needs a
- * session, without one, sends the user to the installation's sign-in. The
- * console keeps no token itself; the installation's API decides each call
- * by the session's current authority.
+ * session, without one, sends the user to the installation's sign-in,
+ * naming that page to come back to, or says that none is offered now. A
+ * console that could not be set up, or could not read the session, shows
+ * itself unavailable and starts no sign-in. The console keeps no token
+ * itself; the installation's API decides each call by the session's
+ * current authority.
  */
 export async function guardConsole(router: Router): Promise<void> {
   const auth = useAuthStore();
-  try {
-    if (await checkInstallationSession()) auth.setInstallationSession();
-  } catch {
-    // Unreachable installation: the guard below sends the user to sign in.
-  }
-  router.beforeEach((to, _from, next) => {
-    if (to.meta.public || to.name === "not-found" || auth.isAuthenticated) {
-      next();
-      return;
+  if (!unavailable) {
+    try {
+      if (await checkInstallationSession()) auth.setInstallationSession();
+    } catch {
+      // Not a signed-out user: the installation could not answer.
+      unavailable = true;
     }
-    window.location.assign(installationSignInUrl());
+  }
+  router.beforeEach((to) => {
+    // The page opened, kept for trying again.
+    const from = { from: to.fullPath };
+    // The pages that act with the installation (signing in again) wait for
+    // it like every console page.
+    const acting = to.name === "signed-out" || to.name === "console-no-sign-in";
+    if (unavailable && acting) {
+      return { name: "console-unavailable", query: from };
+    }
+    if (to.meta.public || to.name === "not-found") return true;
+    if (unavailable) return { name: "console-unavailable", query: from };
+    if (auth.isAuthenticated) return true;
+    const page = new URL(router.resolve(to).href, window.location.origin);
+    const signIn = installationSignInUrl(page.toString());
+    if (signIn === null) return { name: "console-no-sign-in", query: from };
+    window.location.assign(signIn);
+    return false;
   });
+}
+
+/**
+ * The absolute address to load when trying again: the console page `from`
+ * names (query kept), else the console's start page. The address is
+ * checked as the browser normalizes it (dot segments, encoded ones
+ * included), and that very checked URL is what is loaded: another origin,
+ * or a path out of the console's mount (another site's console on the same
+ * host), opens the start page.
+ */
+export function retryPage(router: Router, from: unknown): string {
+  const start = new URL(router.resolve("/").href, window.location.origin);
+  // A network-path reference (`//host/...`) is no console page.
+  if (
+    typeof from !== "string" ||
+    !from.startsWith("/") ||
+    from.startsWith("//")
+  ) {
+    return start.toString();
+  }
+  let page: URL;
+  try {
+    page = new URL(router.resolve(from).href, window.location.origin);
+  } catch {
+    return start.toString();
+  }
+  const inside =
+    page.origin === start.origin && page.pathname.startsWith(start.pathname);
+  return inside ? page.toString() : start.toString();
 }

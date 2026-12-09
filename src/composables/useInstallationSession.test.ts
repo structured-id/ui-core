@@ -17,6 +17,7 @@ import {
   checkInstallationSession,
   endInstallationSession,
   initInstallationSession,
+  installationAccountUrl,
   installationSignInUrl,
   installationTransport,
 } from "./useInstallationSession";
@@ -74,9 +75,47 @@ describe("installation session", () => {
     await expect(endInstallationSession()).rejects.toBeInstanceOf(RpcError);
   });
 
-  // The account pages of the installation, without a doubled slash.
+  // The account pages of the installation, without a doubled slash: the
+  // sign-in and the account link of an installation on its own URL.
   it("signs in at the installation's account pages", () => {
-    expect(installationSignInUrl()).toBe("https://sid.example.com/account/");
+    expect(installationSignInUrl("https://sid.example.com/admin/users")).toBe(
+      "https://sid.example.com/account/",
+    );
+    expect(installationAccountUrl()).toBe("https://sid.example.com/account/");
     expect(installationTransport()).toBeDefined();
+  });
+
+  // A site reached through its issuer path signs in at the start its host
+  // names, returning to the page the user opened, the start's own query
+  // kept; it has no account pages to link. Bug prevented: a hosted console
+  // sending its signed-out user to account pages the site does not have.
+  it("signs in at the start the host names", () => {
+    const site = "https://sid.example.com/i/c33049901234268c3b5523658a5fb92b";
+    initInstallationSession(site, `${site}/auth/federation/start`);
+    const page = `${site}/admin/applications?tab=oidc`;
+    const start = new URL(installationSignInUrl(page)!);
+    expect(`${start.origin}${start.pathname}`).toBe(
+      `${site}/auth/federation/start`,
+    );
+    expect(start.searchParams.get("rd")).toBe(page);
+    expect(installationAccountUrl()).toBeNull();
+
+    initInstallationSession(
+      site,
+      "https://sid.example.com/account/login?federated=1",
+    );
+    const offered = new URL(installationSignInUrl(page)!);
+    expect(offered.searchParams.get("federated")).toBe("1");
+    expect(offered.searchParams.get("rd")).toBe(page);
+  });
+
+  // A host offering no sign-in now names none: never the account pages the
+  // site does not have. Bug prevented: a signed-out user sent to a missing
+  // /account/ while the site's sign-in is unavailable.
+  it("names no sign-in when the host offers none", () => {
+    const site = "https://sid.example.com/i/c33049901234268c3b5523658a5fb92b";
+    initInstallationSession(site, null);
+    expect(installationSignInUrl(`${site}/admin/`)).toBeNull();
+    expect(installationAccountUrl()).toBeNull();
   });
 });

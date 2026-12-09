@@ -30,13 +30,15 @@
                   {{ email }}
                 </q-item-section>
               </q-item>
-              <q-separator />
-              <q-item clickable :href="ACCOUNT_PAGES" target="_blank">
-                <q-item-section avatar>
-                  <q-icon name="sym_o_open_in_new" size="sm" />
-                </q-item-section>
-                <q-item-section>My Account</q-item-section>
-              </q-item>
+              <template v-if="ACCOUNT_PAGES">
+                <q-separator />
+                <q-item clickable :href="ACCOUNT_PAGES" target="_blank">
+                  <q-item-section avatar>
+                    <q-icon name="sym_o_open_in_new" size="sm" />
+                  </q-item-section>
+                  <q-item-section>My Account</q-item-section>
+                </q-item>
+              </template>
               <q-separator />
               <q-item clickable @click="handleLogout">
                 <q-item-section avatar>
@@ -81,23 +83,25 @@
 
 <script setup lang="ts">
 import { ref, computed } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { consoleNav, type AdminNavLink } from "#admin/navigation";
 import { useQuasar } from "quasar";
 import {
   endInstallationSession,
-  installationSignInUrl,
+  installationAccountUrl,
   refusalMessage,
 } from "@structured-id/ui-core";
 import { useAuthStore } from "#admin/stores/auth";
 
 const $q = useQuasar();
 const auth = useAuthStore();
+const router = useRouter();
 const leftDrawerOpen = ref(false);
 
 // The installation's own account pages, where the user manages and ends
-// the session the console acts in.
-const ACCOUNT_PAGES = installationSignInUrl();
+// the session the console acts in; none for a site whose host names its
+// own sign-in start.
+const ACCOUNT_PAGES = installationAccountUrl();
 
 const displayName = computed(() => auth.displayName);
 const email = computed(() => auth.email);
@@ -107,9 +111,10 @@ function toggleLeftDrawer() {
 }
 
 // The console acts in the installation's own session: signing out ends it,
-// and only once it has ended does the page leave for the account pages. A
-// failure keeps the user here, told why, rather than showing them signed
-// out while the session lives on.
+// and only once it has ended does the page leave, for the account pages or,
+// on a site without them, the console's signed-out page, which starts no
+// sign-in by itself. A failure keeps the user here, told why, rather than
+// showing them signed out while the session lives on.
 async function handleLogout() {
   try {
     await endInstallationSession();
@@ -121,7 +126,11 @@ async function handleLogout() {
     return;
   }
   auth.logout();
-  window.location.assign(ACCOUNT_PAGES);
+  if (ACCOUNT_PAGES) {
+    window.location.assign(ACCOUNT_PAGES);
+    return;
+  }
+  await router.replace({ name: "signed-out" });
 }
 
 // The menu the console's route carries: the CE entries, plus those a

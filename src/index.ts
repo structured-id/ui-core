@@ -30,6 +30,7 @@ export {
   checkInstallationSession,
   installationTransport,
   installationSignInUrl,
+  installationAccountUrl,
   endInstallationSession,
   type InstallationSession,
 } from "./composables/useInstallationSession";
