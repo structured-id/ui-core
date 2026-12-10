@@ -5,6 +5,7 @@
  */
 import { computed, ref, shallowRef } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { RpcError } from "@protobuf-ts/runtime-rpc";
 import { UpstreamProviderId, required } from "@structured-id/ids";
 import { getTransport } from "../../index";
 import type { EnabledProviderInfo } from "@structured-id/proto/sid/v1/federation/upstream";
@@ -56,8 +57,19 @@ export function upstreamApi(): UpstreamApi {
   const client = () => new UpstreamServiceClient(getTransport());
   return {
     async list() {
-      const { response } = await client().listEnabledProviders({});
-      return response.providers
+      let providers: EnabledProviderInfo[];
+      try {
+        ({
+          response: { providers },
+        } = await client().listEnabledProviders({}));
+      } catch (e) {
+        // An issuer without upstream sign-in has no such method (gRPC
+        // UNIMPLEMENTED, status 12): it trusts no provider. Any other
+        // refusal is a failed read.
+        if (e instanceof RpcError && e.code === "UNIMPLEMENTED") return [];
+        throw e;
+      }
+      return providers
         .map((provider) => ({
           ...provider,
           id: required(UpstreamProviderId, provider.id),
