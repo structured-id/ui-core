@@ -7,9 +7,22 @@
       </template>
     </q-banner>
 
-    <q-card v-else-if="!verified" flat bordered class="q-pa-lg">
-      <q-skeleton type="text" width="60%" />
-      <q-skeleton type="QInput" class="q-mt-md" />
+    <q-card v-else-if="!verified" flat bordered>
+      <q-card-section>
+        <div class="text-h6">Reset your password</div>
+        <div class="text-body2 q-mt-sm">
+          The link can be used once, in this browser.
+        </div>
+      </q-card-section>
+      <q-card-section>
+        <q-btn
+          color="primary"
+          class="full-width"
+          label="Continue"
+          :loading="busy"
+          @click="open"
+        />
+      </q-card-section>
     </q-card>
 
     <q-card v-else flat bordered>
@@ -81,24 +94,36 @@ const busy = ref(false);
 const progress = ref<number | null>(null);
 const error = ref<string | null>(null);
 
-/** The mailed link names its reset (`session`) and carries its `token`. */
-onMounted(async () => {
+let link: { id: ResetSessionId; token: string } | null = null;
+
+/**
+ * The mailed link names its reset (`session`) and carries its `token`.
+ * Opening the page only reads them: the single-use link is spent by the
+ * user's Continue, never by loading, so a prerender or a mail scanner
+ * running the page cannot consume it.
+ */
+onMounted(() => {
   void prewarm();
   const { session, token } = route.query;
-  let reset: ResetSessionId;
   try {
     if (typeof session !== "string" || typeof token !== "string") throw 0;
-    reset = ResetSessionId.parse(session);
+    link = { id: ResetSessionId.parse(session), token };
   } catch {
     failure.value = "This reset link is incomplete";
-    return;
-  }
-  try {
-    verified.value = await verifyPasswordReset(reset, token);
-  } catch (e) {
-    failure.value = refusalMessage(e, "This reset link cannot be used");
   }
 });
+
+async function open() {
+  if (!link) return;
+  busy.value = true;
+  try {
+    verified.value = await verifyPasswordReset(link.id, link.token);
+  } catch (e) {
+    failure.value = refusalMessage(e, "This reset link cannot be used");
+  } finally {
+    busy.value = false;
+  }
+}
 
 /** A reset that signed the user in continues there; otherwise sign in anew. */
 async function replace() {

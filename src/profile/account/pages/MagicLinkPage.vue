@@ -1,15 +1,28 @@
 <template>
   <ceremony-frame>
-    <q-card v-if="!failure" flat bordered class="q-pa-lg text-center">
-      <q-spinner-dots size="40px" color="primary" />
-      <div class="text-body2 q-mt-md">Signing you in…</div>
-    </q-card>
-    <q-banner v-else class="bg-negative text-white" rounded>
+    <q-banner v-if="failure" class="bg-negative text-white" rounded>
       {{ failure }}
       <template #action>
         <q-btn flat label="Sign in" to="/account/login" />
       </template>
     </q-banner>
+    <q-card v-else flat bordered>
+      <q-card-section>
+        <div class="text-h6">Sign in with this link</div>
+        <div class="text-body2 q-mt-sm">
+          The link signs you in once, in this browser.
+        </div>
+      </q-card-section>
+      <q-card-section>
+        <q-btn
+          color="primary"
+          class="full-width"
+          label="Continue"
+          :loading="busy"
+          @click="signIn"
+        />
+      </q-card-section>
+    </q-card>
   </ceremony-frame>
 </template>
 
@@ -23,26 +36,39 @@ import CeremonyFrame from "../components/CeremonyFrame.vue";
 
 const route = useRoute();
 const failure = ref<string | null>(null);
+const busy = ref(false);
 const { onLoginSuccess } = useLoginSuccess("/account", {
   issuerOrigin: window.location.origin,
 });
 
-/** The mailed link names its sign-in (`session`) and carries its `token`. */
-onMounted(async () => {
+let link: { id: MagicLinkId; token: string } | null = null;
+
+/**
+ * The mailed link names its sign-in (`session`) and carries its `token`.
+ * Opening the page only reads them: the single-use link is spent by the
+ * user's Continue, never by loading, so a prerender or a mail scanner
+ * running the page cannot consume it.
+ */
+onMounted(() => {
   const { session, token } = route.query;
-  let link: MagicLinkId;
   try {
     if (typeof session !== "string" || typeof token !== "string") throw 0;
-    link = MagicLinkId.parse(session);
+    link = { id: MagicLinkId.parse(session), token };
   } catch {
     failure.value = "This sign-in link is incomplete";
-    return;
   }
+});
+
+async function signIn() {
+  if (!link) return;
+  busy.value = true;
   try {
-    const signedIn = await verifyMagicLink(link, token);
+    const signedIn = await verifyMagicLink(link.id, link.token);
     await onLoginSuccess({ sessionId: signedIn.sessionId });
   } catch (e) {
     failure.value = refusalMessage(e, "This sign-in link cannot be used");
+  } finally {
+    busy.value = false;
   }
-});
+}
 </script>
