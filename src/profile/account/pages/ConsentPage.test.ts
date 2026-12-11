@@ -149,6 +149,28 @@ describe("ConsentPage", () => {
     });
   });
 
+  // The review asks one complete question naming the application and, when
+  // the issuer gives one, the identity signing in. Bug prevented: without a
+  // display name the sentence ended after "as".
+  it.each([
+    ["alice", "App", "Allow App to sign you in as alice?"],
+    ["", "App", "Allow App to sign you in?"],
+    ["  ", "", "Allow app to sign you in?"],
+  ])(
+    "asks a complete question (identity %j, client name %j)",
+    async (identity, clientName, question) => {
+      api.getConsent.mockResolvedValue({
+        ...REVIEW,
+        identityDisplayName: identity,
+        clientName,
+      });
+      const w = mountPage();
+      await flushPromises();
+
+      expect(w.find("[data-test='consent-question']").text()).toBe(question);
+    },
+  );
+
   // An approval names the sharing the user saw and chose for every claim
   // with a value: a claim with one allowed sharing has it chosen already,
   // one with several stays undecided until the user picks, and Allow waits
