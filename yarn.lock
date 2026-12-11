@@ -1426,9 +1426,9 @@ __metadata:
   linkType: hard
 
 "@structured-world/structured-public-domains@npm:0.0.x":
-  version: 0.0.66
-  resolution: "@structured-world/structured-public-domains@npm:0.0.66"
-  checksum: 10c0/5b5f7b8927faef7845b6264ba940570e79660e6c9d8773cd23da576a34831daed7d649efd317430a5778b40820ecdbd778b957655d9e9e5b316a105976ca42b0
+  version: 0.0.72
+  resolution: "@structured-world/structured-public-domains@npm:0.0.72"
+  checksum: 10c0/ed71ebb8777f742129df642d805da432a4eaf83cf769201a17fcc85650d6905b5c0ea953d263a241893fccf9c1ce7a32faa9d2feb7262943b1b80af7faad64f0
   languageName: node
   linkType: hard
 
