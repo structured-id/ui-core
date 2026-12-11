@@ -103,7 +103,17 @@ async function verify(
     challenge.value?.setSuccess();
     await onLoginSuccess();
   } catch (e) {
-    challenge.value?.setError(refusalMessage(e, "The code was not accepted"));
+    // A refused passkey goes back to the methods, as a failed prompt does;
+    // a refused code stays on its form for another try.
+    if (method === StepUpMethod.WEBAUTHN) challenge.value?.reset();
+    challenge.value?.setError(
+      refusalMessage(
+        e,
+        method === StepUpMethod.WEBAUTHN
+          ? "The passkey was not accepted"
+          : "The code was not accepted",
+      ),
+    );
   } finally {
     challenge.value?.setLoading(false);
   }
@@ -129,6 +139,9 @@ async function onSelect(method: string) {
       started.challengeId,
     );
   } catch (e) {
+    // Back to the offered methods: the passkey phase has no retry of its
+    // own, so the user retries or picks another factor from the list.
+    challenge.value?.reset();
     challenge.value?.setError(
       e instanceof PasskeyError && e.failure === "cancelled"
         ? "The passkey request was cancelled or timed out"

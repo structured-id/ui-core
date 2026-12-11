@@ -9,6 +9,8 @@ const page = vi.hoisted(() => ({
   getPasskey: vi.fn(),
   onLoginSuccess: vi.fn(),
   setError: vi.fn(),
+  // The challenge's calls, in order, to see what the page leaves it in.
+  calls: [] as string[],
 }));
 
 vi.mock("../../index", async () => {
@@ -21,8 +23,14 @@ vi.mock("../../index", async () => {
       template: "<section data-test='challenge' />",
       methods: {
         setLoading: vi.fn(),
-        setError: page.setError,
+        setError(msg: string | null) {
+          page.calls.push(`error:${msg}`);
+          page.setError(msg);
+        },
         setSuccess: vi.fn(),
+        reset() {
+          page.calls.push("reset");
+        },
       },
     },
     StepUpMethod: proto.StepUpMethod,
@@ -65,6 +73,55 @@ beforeEach(() => {
   page.offered = {
     allowedMethods: [StepUpMethod.TOTP, StepUpMethod.RECOVERY_CODE],
   };
+  page.calls.length = 0;
+});
+
+describe("a passkey attempt that fails", () => {
+  // What is tested: a cancelled passkey prompt or a failed challenge returns
+  // the user to the method list, with the reason shown.
+  // Bug prevented: the page stuck in the passkey phase, which has neither a
+  // retry nor a way to another offered factor, until a reload.
+  it("goes back to the methods with the reason", async () => {
+    page.offered = {
+      allowedMethods: [StepUpMethod.WEBAUTHN, StepUpMethod.TOTP],
+    };
+    page.requestStepUp.mockRejectedValue(new Error("unavailable"));
+    const w = await shown();
+    w.findComponent({ name: "SidMfaChallenge" }).vm.$emit(
+      "select-method",
+      "webauthn",
+    );
+    await flushPromises();
+    expect(page.calls.slice(-2)).toEqual([
+      "reset",
+      "error:The passkey was not accepted",
+    ]);
+  });
+
+  // What is tested: an assertion the issuer refuses also returns to the
+  // methods.
+  // Bug prevented: the same dead end when the prompt succeeded but the
+  // completion was refused.
+  it("goes back to the methods when the issuer refuses the assertion", async () => {
+    page.offered = { allowedMethods: [StepUpMethod.WEBAUTHN] };
+    page.requestStepUp.mockResolvedValue({
+      challengeId: { toWire: () => "c" },
+      challenge: { oneofKind: "webauthnOptions", webauthnOptions: "{}" },
+    });
+    page.getPasskey.mockResolvedValue(new Uint8Array([1]));
+    page.completeStepUp.mockRejectedValue(new Error("refused"));
+    const w = await shown();
+    w.findComponent({ name: "SidMfaChallenge" }).vm.$emit(
+      "select-method",
+      "webauthn",
+    );
+    await flushPromises();
+    expect(page.onLoginSuccess).not.toHaveBeenCalled();
+    expect(page.calls.slice(-2)).toEqual([
+      "reset",
+      "error:The passkey was not accepted",
+    ]);
+  });
 });
 
 describe("stepping a live session up for the request it waits for", () => {
