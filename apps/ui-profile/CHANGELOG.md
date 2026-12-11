@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.7.0...ui-profile-v0.8.0) (2026-12-11)
+
+
+### Features
+
+* **account:** confirm the request and step sessions up ([#244](https://github.com/structured-id/ui-core/issues/244)) ([a5a1b44](https://github.com/structured-id/ui-core/commit/a5a1b44f043a99013605b16de4bb3b2cc5f50803)), closes [#243](https://github.com/structured-id/ui-core/issues/243)
+
 ## [0.7.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.6.0...ui-profile-v0.7.0) (2026-12-09)
 
 
