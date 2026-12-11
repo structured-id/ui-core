@@ -1,6 +1,34 @@
 <template>
   <ceremony-frame>
-    <sid-sign-in-pending v-if="!offer" :failed="failed" @retry="loadOffer">
+    <q-banner
+      v-if="request === 'refused'"
+      class="bg-grey-3"
+      rounded
+      data-test="request-refused"
+    >
+      This sign-in request is no longer valid here. Start again from the
+      application you were signing in to.
+    </q-banner>
+    <sid-sign-in-pending
+      v-else-if="request === 'reading' || request === 'failed'"
+      :failed="request === 'failed'"
+      @retry="loadContext"
+    />
+    <q-banner
+      v-else-if="!localAdmitted && !connections.length"
+      class="bg-grey-3"
+      rounded
+      data-test="no-branch"
+    >
+      This application cannot be signed in to from this page.
+    </q-banner>
+    <sign-in-connection-list
+      v-else-if="!localAdmitted"
+      :connections="connections"
+      :leaving="leaving"
+      @choose="signInThrough"
+    />
+    <sid-sign-in-pending v-else-if="!offer" :failed="failed" @retry="loadOffer">
       <template v-if="connections.length" #footer>
         <sign-in-connection-list
           :connections="connections"
@@ -11,6 +39,7 @@
     </sid-sign-in-pending>
     <sid-login-form
       v-else
+      :subtitle="clientName ? `to continue to ${clientName}` : undefined"
       :login-fn="login"
       local-login
       :password-sign-in="offer.password"
@@ -70,15 +99,16 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted } from "vue";
-import { useRoute } from "vue-router";
-import { withContinuation } from "../continuation";
+import { computed, onMounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { STEP_UP_PATH, withContinuation } from "../continuation";
 import {
   SidLoginForm,
   SidSignInPending,
   useLoginSuccess,
   usePasskeySignIn,
   useSignInConnections,
+  useSignInContext,
   useSignInOffer,
 } from "../../index";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
@@ -86,6 +116,7 @@ import SignInConnectionList from "../components/SignInConnectionList.vue";
 import { useAccountAuth } from "../config";
 
 const route = useRoute();
+const router = useRouter();
 const { login, prewarm } = useAccountAuth();
 
 // Back to the authorization request the issuer sent the browser here for
@@ -95,13 +126,50 @@ const { onLoginSuccess } = useLoginSuccess("/account", {
   issuerOrigin: window.location.origin,
 });
 
-// The issuers this installation registered for signing in through, for the
-// request the browser was sent here to complete. They are confirmed by
-// their own read, so they are shown whatever the offer's state.
-const { connections, leaving, load, signInThrough } = useSignInConnections(
-  () => route.query.rd,
-  window.location.origin,
+// The request the browser was sent here to complete (`rd`), as its issuer
+// confirms it without taking it. Nothing starts for a request the issuer
+// refused; a live session short of the request's requirements is stepped up
+// on its own page instead of signing in again.
+const {
+  state: request,
+  context,
+  load: readContext,
+} = useSignInContext(() => route.query.rd);
+
+/** The requesting application's name, as its registration gives it. */
+const clientName = computed(() => context.value?.clientName ?? "");
+
+/**
+ * The issuer admits its local sign-in for this request; a direct sign-in to
+ * the account always has it.
+ */
+const localAdmitted = computed(
+  () => request.value === "direct" || !!context.value?.local,
 );
+
+// The issuers this installation registered for signing in through, for the
+// request the browser was sent here to complete, confirmed by their own read.
+// For a confirmed request they are offered only when its issuer admits its
+// federated entry.
+const {
+  connections: registered,
+  leaving,
+  load,
+  signInThrough,
+} = useSignInConnections(() => route.query.rd, window.location.origin);
+const connections = computed(() =>
+  request.value === "confirmed" && !context.value?.federation
+    ? []
+    : registered.value,
+);
+
+/** Read the request; a step-up it offers continues on its own page. */
+async function loadContext() {
+  await readContext();
+  if (request.value === "confirmed" && context.value?.stepUp) {
+    await router.replace(withContinuation(STEP_UP_PATH, route.query));
+  }
+}
 
 // What this installation offers on its sign-in page. No form is shown before
 // it answers: account creation, password recovery, the password form and the
@@ -120,6 +188,7 @@ const {
 // The password client loads while the user types.
 onMounted(() => {
   void prewarm();
+  void loadContext();
   void load();
   void loadOffer();
 });

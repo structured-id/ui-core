@@ -1276,6 +1276,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@structured-id/ids@npm:^0.12.1":
+  version: 0.12.1
+  resolution: "@structured-id/ids@npm:0.12.1"
+  dependencies:
+    "@protobuf-ts/runtime": "npm:^2.11.1"
+  checksum: 10c0/0b8a27b50dede7f02fe7acbf490b1d1b4ec7b1d2b0a83ef70dc7c92a48170f71c32618ad2a834cc65b16d0bd6e143e2a16c2be710eeece6c2fd158fba376857d
+  languageName: node
+  linkType: hard
+
 "@structured-id/opaque@npm:^2.2.2":
   version: 2.2.2
   resolution: "@structured-id/opaque@npm:2.2.2"
@@ -1286,14 +1295,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@structured-id/proto@npm:^0.33.0":
-  version: 0.33.0
-  resolution: "@structured-id/proto@npm:0.33.0"
+"@structured-id/proto@npm:^0.34.0":
+  version: 0.34.0
+  resolution: "@structured-id/proto@npm:0.34.0"
   dependencies:
     "@protobuf-ts/runtime": "npm:^2.11.1"
     "@protobuf-ts/runtime-rpc": "npm:^2.11.1"
-    "@structured-id/ids": "npm:^0.12.0"
-  checksum: 10c0/6486d7ff87e6c946ad25c2401f05e6ce1baa5f94a3bf83963425cf4f81dcf35eaee4ddbba8d343abdf91a69103a8dfa63e02d279c26fc5288b73feddd0215da2
+    "@structured-id/ids": "npm:^0.12.1"
+  checksum: 10c0/63e0e94e3572b33dfed198726a3be8d5af4136bfda242a03e377f15cf00fc2132664f14351cf00a253b622b7b5a9213944ae036bb9f7f001fb6f44a28b2f8070
   languageName: node
   linkType: hard
 
@@ -1308,7 +1317,7 @@ __metadata:
     "@quasar/extras": "npm:^2.1.0"
     "@structured-id/ids": "npm:^0.12.0"
     "@structured-id/opaque": "npm:^2.2.2"
-    "@structured-id/proto": "npm:^0.33.0"
+    "@structured-id/proto": "npm:^0.34.0"
     "@structured-id/ui-core": "workspace:^"
     "@types/node": "npm:^26.6.6"
     "@typescript/native": "npm:typescript@^7.0.2"
@@ -1346,7 +1355,7 @@ __metadata:
     "@protobuf-ts/runtime": "npm:^2.11.1"
     "@protobuf-ts/runtime-rpc": "npm:^2.11.1"
     "@structured-id/ids": "npm:^0.12.0"
-    "@structured-id/proto": "npm:^0.33.0"
+    "@structured-id/proto": "npm:^0.34.0"
     "@structured-world/structured-email-address-ts": "npm:^0.0.22"
     "@structured-world/structured-public-domains": "npm:0.0.x"
     "@types/node": "npm:^26"
@@ -1391,7 +1400,7 @@ __metadata:
     "@quasar/extras": "npm:^2.1.0"
     "@structured-id/ids": "npm:^0.12.0"
     "@structured-id/opaque": "npm:^2.2.2"
-    "@structured-id/proto": "npm:^0.33.0"
+    "@structured-id/proto": "npm:^0.34.0"
     "@structured-id/ui-core": "workspace:^"
     "@types/node": "npm:^26.6.6"
     "@typescript/native": "npm:typescript@^7.0.2"

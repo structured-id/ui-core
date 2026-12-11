@@ -11,5 +11,6 @@ export * from "./usePasswordPolicy";
 export * from "./useUpstreamSignIn";
 export * from "./useSignInConnections";
 export * from "./useSignInOffer";
+export * from "./useSignInContext";
 export * from "./useRegistrationSettings";
 export * from "./usePasskeySignIn";

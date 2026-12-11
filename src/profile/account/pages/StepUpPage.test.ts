@@ -1,0 +1,160 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { StepUpMethod } from "@structured-id/proto/sid/v1/authn/auth";
+
+const page = vi.hoisted(() => ({
+  offered: null as null | { allowedMethods: number[] },
+  completeStepUp: vi.fn(),
+  requestStepUp: vi.fn(),
+  getPasskey: vi.fn(),
+  onLoginSuccess: vi.fn(),
+  setError: vi.fn(),
+}));
+
+vi.mock("../../index", async () => {
+  const proto = await import("@structured-id/proto/sid/v1/authn/auth");
+  return {
+    SidMfaChallenge: {
+      name: "SidMfaChallenge",
+      props: ["methods", "title", "subtitle"],
+      emits: ["select-method", "submit-totp", "submit-recovery"],
+      template: "<section data-test='challenge' />",
+      methods: {
+        setLoading: vi.fn(),
+        setError: page.setError,
+        setSuccess: vi.fn(),
+      },
+    },
+    StepUpMethod: proto.StepUpMethod,
+    completeStepUp: page.completeStepUp,
+    requestStepUp: page.requestStepUp,
+    signInStepUp: () => page.offered,
+    useLoginSuccess: () => ({ onLoginSuccess: page.onLoginSuccess }),
+  };
+});
+
+vi.mock("../../../index", () => ({
+  PasskeyError: class extends Error {},
+  getPasskey: page.getPasskey,
+  refusalMessage: (_e: unknown, fallback: string) => fallback,
+}));
+
+const RD = "https://sid.example.com/oauth2/authorize?client_id=a";
+vi.mock("vue-router", () => ({ useRoute: () => ({ query: { rd: RD } }) }));
+
+import StepUpPage from "./StepUpPage.vue";
+
+const stubs = {
+  CeremonyFrame: { template: "<div><slot /></div>" },
+  QBanner: { template: "<div><slot /><slot name='action' /></div>" },
+  QBtn: {
+    name: "QBtn",
+    props: ["label", "to"],
+    template: "<a :href='to'>{{ label }}</a>",
+  },
+};
+
+async function shown() {
+  const w = mount(StepUpPage, { global: { stubs } });
+  await flushPromises();
+  return w;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  page.offered = {
+    allowedMethods: [StepUpMethod.TOTP, StepUpMethod.RECOVERY_CODE],
+  };
+});
+
+describe("stepping a live session up for the request it waits for", () => {
+  // What is tested: the page offers exactly the methods the issuer offered.
+  // Bug prevented: a factor offered that the issuer refuses for this
+  // request, or one it offered left out.
+  it("offers the issuer's methods", async () => {
+    const w = await shown();
+    const types = (
+      w.findComponent({ name: "SidMfaChallenge" }).props("methods") as {
+        type: string;
+      }[]
+    ).map((m) => m.type);
+    expect(types).toEqual(["totp", "recovery"]);
+  });
+
+  // What is tested: a code steps the sign-in session up and the same
+  // request continues at its issuer.
+  // Bug prevented: a step-up made on the account's token instead of the
+  // sign-in page's session, or a stepped-up session left on this page.
+  it("steps the sign-in session up with a code and continues", async () => {
+    page.completeStepUp.mockResolvedValue({});
+    const w = await shown();
+    w.findComponent({ name: "SidMfaChallenge" }).vm.$emit(
+      "submit-totp",
+      "123456",
+    );
+    await flushPromises();
+    expect(page.completeStepUp).toHaveBeenCalledExactlyOnceWith(
+      StepUpMethod.TOTP,
+      undefined,
+      { totpCode: "123456" },
+      "sign-in",
+    );
+    expect(page.onLoginSuccess).toHaveBeenCalledOnce();
+  });
+
+  // What is tested: a refused code keeps the page, with the reason shown.
+  // Bug prevented: leaving for the request with a session never stepped up.
+  it("stays on a refused code", async () => {
+    page.completeStepUp.mockRejectedValue(new Error("refused"));
+    const w = await shown();
+    w.findComponent({ name: "SidMfaChallenge" }).vm.$emit(
+      "submit-totp",
+      "000000",
+    );
+    await flushPromises();
+    expect(page.onLoginSuccess).not.toHaveBeenCalled();
+    expect(page.setError).toHaveBeenLastCalledWith("The code was not accepted");
+  });
+
+  // What is tested: a passkey starts its challenge on the sign-in session
+  // and completes it with that challenge.
+  // Bug prevented: an assertion sent without the challenge it answers.
+  it("runs a passkey on the challenge the issuer sends", async () => {
+    page.offered = { allowedMethods: [StepUpMethod.WEBAUTHN] };
+    const challengeId = { toWire: () => "c" };
+    page.requestStepUp.mockResolvedValue({
+      challengeId,
+      challenge: { oneofKind: "webauthnOptions", webauthnOptions: "{}" },
+    });
+    const assertion = new Uint8Array([1]);
+    page.getPasskey.mockResolvedValue(assertion);
+    page.completeStepUp.mockResolvedValue({});
+    const w = await shown();
+    w.findComponent({ name: "SidMfaChallenge" }).vm.$emit(
+      "select-method",
+      "webauthn",
+    );
+    await flushPromises();
+    expect(page.requestStepUp).toHaveBeenCalledExactlyOnceWith(
+      StepUpMethod.WEBAUTHN,
+      "sign-in",
+    );
+    expect(page.completeStepUp).toHaveBeenCalledExactlyOnceWith(
+      StepUpMethod.WEBAUTHN,
+      challengeId,
+      { webauthnAssertion: assertion },
+      "sign-in",
+    );
+    expect(page.onLoginSuccess).toHaveBeenCalledOnce();
+  });
+
+  // What is tested: without an offer the page offers nothing and sends the
+  // user back to sign in for the same request.
+  // Bug prevented: a page guessing factors the issuer never offered.
+  it("offers nothing without the issuer's offer", async () => {
+    page.offered = null;
+    const w = await shown();
+    expect(w.findComponent({ name: "SidMfaChallenge" }).exists()).toBe(false);
+    expect(w.find('[data-test="no-step-up"]').exists()).toBe(true);
+  });
+});

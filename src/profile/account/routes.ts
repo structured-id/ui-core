@@ -74,6 +74,11 @@ export function accountRoutes(pages: AccountPage[] = []): RouteRecordRaw[] {
     ceremony("/account/login", "login", () => import("./pages/LoginPage.vue")),
     ceremony("/account/login/mfa", "mfa", () => import("./pages/MfaPage.vue")),
     ceremony(
+      "/account/login/step-up",
+      "step-up",
+      () => import("./pages/StepUpPage.vue"),
+    ),
+    ceremony(
       "/account/register",
       "register",
       () => import("./pages/RegisterPage.vue"),
