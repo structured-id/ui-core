@@ -1,6 +1,6 @@
 {
   "name": "@structured-id/ui-core",
-  "version": "4.28.1",
+  "version": "4.28.2",
   "type": "module",
   "publishConfig": {
     "access": "public",
