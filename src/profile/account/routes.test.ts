@@ -22,6 +22,7 @@ describe("the account application's routes", () => {
     expect(routes.map((route) => route.name).filter(Boolean)).toEqual([
       "login",
       "mfa",
+      "step-up",
       "register",
       "consent",
       "verify",

@@ -27,6 +27,7 @@ import {
 } from "@structured-id/ids";
 import { AuthServiceClient } from "@structured-id/proto/sid/v1/authn/auth.client";
 import {
+  SignInBranch,
   StepUpMethod,
   type OpaqueLoginStartResponse,
   type OpaqueLoginFinishResponse,
@@ -87,7 +88,11 @@ import {
   pendingSignInMeta,
   type PendingSignIn,
 } from "../pendingSignIn";
-import { endSignInStepUp, signInStepUpMeta } from "../signInStepUp";
+import {
+  endSignInStepUp,
+  signInStepUpMeta,
+  type StepUpOfferAnswer,
+} from "../signInStepUp";
 
 /** The history evaluator: in CE served beside the credential service. */
 function evaluator(): PasswordHistoryEvaluatorServiceClient {
@@ -698,6 +703,50 @@ export async function submitDynamicPrompt(
     { meta: authMeta() },
   );
   return response;
+}
+
+// ── Sign-in context ──
+
+/** What the addressed issuer confirmed about a continuation (`rd`). */
+export interface SignInContextAnswer {
+  /** The issuer's canonical URL. */
+  issuer: string;
+  /** The requesting client's display name; empty when it has none. */
+  clientName: string;
+  /**
+   * The step-up of the browser's live session at that issuer, or the
+   * completion of a sign-in pending there for this request; both are
+   * completed with the offered methods under the offered CSRF token.
+   */
+  stepUp?: StepUpOfferAnswer;
+  /** The issuer admits its local sign-in for this request now. */
+  local: boolean;
+  /** The issuer admits its federated entry for this request now. */
+  federation: boolean;
+}
+
+/**
+ * Read the context of `continuation` at the installation's sign-in surface,
+ * without taking it: the issuer checks the request it kept, its client and
+ * redirect URI, and refuses anything else. The read sends the issuer's
+ * session cookie, so a live session short of the request's requirements is
+ * offered its step-up.
+ */
+export async function readSignInContext(
+  continuation: string,
+): Promise<SignInContextAnswer> {
+  const { response } = await client().getSignInContext({ continuation });
+  const offer = response.stepUp ?? response.pendingSignIn;
+  return {
+    issuer: response.issuer,
+    clientName: response.clientName,
+    stepUp: offer && {
+      allowedMethods: offer.allowedMethods,
+      browserCsrf: offer.browserCsrf,
+    },
+    local: response.admittedBranches.includes(SignInBranch.LOCAL),
+    federation: response.admittedBranches.includes(SignInBranch.FEDERATION),
+  };
 }
 
 // ── Step-Up Auth ──

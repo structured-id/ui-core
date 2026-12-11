@@ -23,12 +23,31 @@ const page = vi.hoisted(() => ({
   signInWithPasskey: vi.fn(),
   onPasskeySuccess: undefined as undefined | ((r: unknown) => unknown),
   onLoginSuccess: vi.fn(),
+  // What the issuer answers about the page's request.
+  request: "confirmed" as string,
+  context: null as null | {
+    clientName: string;
+    local: boolean;
+    federation: boolean;
+    stepUp?: unknown;
+  },
+  readContext: vi.fn(),
+  contextRd: [] as unknown[],
+  replace: vi.fn(),
 }));
+
+const CONFIRMED = { clientName: "Notes", local: true, federation: true };
 
 vi.mock("../../index", () => ({
   SidLoginForm: {
     name: "SidLoginForm",
-    props: ["loginFn", "localLogin", "registerUrl", "passwordSignIn"],
+    props: [
+      "loginFn",
+      "localLogin",
+      "registerUrl",
+      "passwordSignIn",
+      "subtitle",
+    ],
     // The slot gets the login typed, as the real form gives it.
     template:
       "<form><slot name='below-form' identifier='alice' /><slot name='footer' /></form>",
@@ -61,6 +80,19 @@ vi.mock("../../index", () => ({
       signInThrough: page.signInThrough,
     };
   },
+  useSignInContext: (rd: () => unknown) => {
+    const state = ref("reading");
+    const context = ref<typeof page.context>(null);
+    return {
+      state,
+      context,
+      load: page.readContext.mockImplementation(async () => {
+        page.contextRd.push(rd());
+        state.value = page.request;
+        context.value = page.context;
+      }),
+    };
+  },
   useSignInOffer: () => {
     const offer = ref<Offer | null>(null);
     const failed = ref(false);
@@ -85,7 +117,10 @@ vi.mock("../config", () => ({
 }));
 
 const RD = "https://sid.example.com/oauth2/authorize?client_id=a";
-vi.mock("vue-router", () => ({ useRoute: () => ({ query: { rd: RD } }) }));
+vi.mock("vue-router", () => ({
+  useRoute: () => ({ query: { rd: RD } }),
+  useRouter: () => ({ replace: page.replace }),
+}));
 
 import LoginPage from "./LoginPage.vue";
 
@@ -127,6 +162,84 @@ beforeEach(() => {
   page.origin.length = 0;
   page.answers = [OPEN];
   page.onPasskeySuccess = undefined;
+  page.request = "confirmed";
+  page.context = { ...CONFIRMED };
+  page.contextRd.length = 0;
+});
+
+describe("the request the sign-in page completes", () => {
+  // What is tested: the page reads its own request at its issuer and names
+  // the requesting application.
+  // Bug prevented: a sign-in that never checks the request it continues, or
+  // a user who cannot tell which application asked.
+  it("reads its request and names the application", async () => {
+    const w = await shown();
+    expect(page.readContext).toHaveBeenCalledOnce();
+    expect(page.contextRd).toEqual([RD]);
+    expect(w.findComponent({ name: "SidLoginForm" }).props("subtitle")).toBe(
+      "to continue to Notes",
+    );
+  });
+
+  // What is tested: a request the issuer refused gets no form and no
+  // connection.
+  // Bug prevented: credentials typed for a request that can never complete.
+  it("starts nothing for a refused request", async () => {
+    page.request = "refused";
+    page.context = null;
+    page.listed = [{ handle: "aaaa1111", name: "Partner" }];
+    const w = await shown();
+    expect(w.find('[data-test="request-refused"]').exists()).toBe(true);
+    expect(w.findComponent({ name: "SidLoginForm" }).exists()).toBe(false);
+    expect(w.findAll('[data-test="sign-in-connection"]')).toHaveLength(0);
+  });
+
+  // What is tested: an unreachable issuer leaves the page waiting with a
+  // retry that reads the request again.
+  // Bug prevented: a form shown for a request nobody confirmed.
+  it("retries a read that got no answer", async () => {
+    page.request = "failed";
+    page.context = null;
+    const w = await shown();
+    const pending = w.findComponent({ name: "SidSignInPending" });
+    expect(pending.props("failed")).toBe(true);
+    expect(w.findComponent({ name: "SidLoginForm" }).exists()).toBe(false);
+    page.request = "confirmed";
+    page.context = { ...CONFIRMED };
+    pending.vm.$emit("retry");
+    await flushPromises();
+    expect(page.readContext).toHaveBeenCalledTimes(2);
+    expect(w.findComponent({ name: "SidLoginForm" }).exists()).toBe(true);
+  });
+
+  // What is tested: a live session short of the request's requirements
+  // goes to the step-up page with the same request.
+  // Bug prevented: a signed-in user asked for their password again instead
+  // of the factor the request needs.
+  it("steps a live session up for the same request", async () => {
+    page.context = { ...CONFIRMED, stepUp: { allowedMethods: [1] } };
+    await shown();
+    expect(page.replace).toHaveBeenCalledExactlyOnceWith(
+      `/account/login/step-up?rd=${encodeURIComponent(RD)}`,
+    );
+  });
+
+  // What is tested: without the local branch the page offers only the
+  // admitted federated entry, and without either it says so.
+  // Bug prevented: a password form the issuer refuses for this request, or
+  // a connection offered for a request whose issuer admits no federation.
+  it("offers only the branches the issuer admits", async () => {
+    page.listed = [{ handle: "aaaa1111", name: "Partner" }];
+    page.context = { ...CONFIRMED, local: false };
+    let w = await shown();
+    expect(w.findComponent({ name: "SidLoginForm" }).exists()).toBe(false);
+    expect(w.findAll('[data-test="sign-in-connection"]')).toHaveLength(1);
+
+    page.context = { ...CONFIRMED, local: false, federation: false };
+    w = await shown();
+    expect(w.findAll('[data-test="sign-in-connection"]')).toHaveLength(0);
+    expect(w.find('[data-test="no-branch"]').exists()).toBe(true);
+  });
 });
 
 describe("the sign-in page's entry connections", () => {
