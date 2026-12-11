@@ -21,10 +21,7 @@
 
     <q-card v-else-if="review" flat bordered>
       <q-card-section>
-        <div class="text-h6">{{ review.clientName || review.clientId }}</div>
-        <div class="text-body2 text-grey-7">
-          wants to sign you in as {{ review.identityDisplayName }}
-        </div>
+        <div class="text-h6" data-test="consent-question">{{ question }}</div>
       </q-card-section>
 
       <q-card-section v-if="review.scopes.length">
@@ -182,6 +179,19 @@ const unconfirmed = ref(false);
 const checking = ref(false);
 /** The sharing chosen for each claim the profile has a value for. */
 const choices = reactive<Record<string, ClaimSharing>>({});
+
+/**
+ * The question the review asks: the application, and the identity signing
+ * in when the issuer names one (for the user's own recognition).
+ */
+const question = computed(() => {
+  if (!review.value) return "";
+  const app = review.value.clientName || review.value.clientId;
+  const identity = review.value.identityDisplayName.trim();
+  return identity
+    ? `Allow ${app} to sign you in as ${identity}?`
+    : `Allow ${app} to sign you in?`;
+});
 
 /** The review by what a decision can do with each claim. */
 const parts = computed(() =>
