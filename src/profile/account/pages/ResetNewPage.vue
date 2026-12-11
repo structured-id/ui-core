@@ -100,7 +100,8 @@ let link: { id: ResetSessionId; token: string } | null = null;
  * The mailed link names its reset (`session`) and carries its `token`.
  * Opening the page only reads them: the single-use link is spent by the
  * user's Continue, never by loading, so a prerender or a mail scanner
- * running the page cannot consume it.
+ * running the page cannot consume it. The token then leaves the address
+ * bar, so it stays out of the history and of any Referer.
  */
 onMounted(() => {
   void prewarm();
@@ -111,6 +112,7 @@ onMounted(() => {
   } catch {
     failure.value = "This reset link is incomplete";
   }
+  void router.replace({ path: route.path });
 });
 
 async function open() {

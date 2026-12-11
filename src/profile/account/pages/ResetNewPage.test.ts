@@ -8,11 +8,12 @@ const api = vi.hoisted(() => ({
   resetPassword: vi.fn(),
   onLoginSuccess: vi.fn(),
   push: vi.fn(),
+  replace: vi.fn(),
 }));
 
 vi.mock("vue-router", () => ({
-  useRoute: () => ({ query: api.query }),
-  useRouter: () => ({ push: api.push }),
+  useRoute: () => ({ path: "/account/reset/new", query: api.query }),
+  useRouter: () => ({ push: api.push, replace: api.replace }),
 }));
 vi.mock("@structured-id/ids", () => ({
   ResetSessionId: { parse: (s: string) => s },
@@ -70,11 +71,12 @@ describe("ResetNewPage", () => {
   // Regression: the page spent the single-use reset link as soon as it
   // loaded, so a browser prerender or a mail scanner that runs the page's
   // script consumed it before the user did. Opening the link only shows the
-  // page.
+  // page, and its token leaves the address bar (history, Referer).
   it("does not use the link when the page opens", async () => {
     mountPage();
     await flushPromises();
     expect(api.verifyPasswordReset).not.toHaveBeenCalled();
+    expect(api.replace).toHaveBeenCalledWith({ path: "/account/reset/new" });
   });
 
   // The user's own action uses the link and offers the new password form.

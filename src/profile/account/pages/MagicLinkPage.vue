@@ -28,13 +28,14 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { MagicLinkId } from "@structured-id/ids";
 import { useLoginSuccess, verifyMagicLink } from "../../index";
 import { refusalMessage } from "../../../index";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
 
 const route = useRoute();
+const router = useRouter();
 const failure = ref<string | null>(null);
 const busy = ref(false);
 const { onLoginSuccess } = useLoginSuccess("/account", {
@@ -47,7 +48,8 @@ let link: { id: MagicLinkId; token: string } | null = null;
  * The mailed link names its sign-in (`session`) and carries its `token`.
  * Opening the page only reads them: the single-use link is spent by the
  * user's Continue, never by loading, so a prerender or a mail scanner
- * running the page cannot consume it.
+ * running the page cannot consume it. The token then leaves the address
+ * bar, so it stays out of the history and of any Referer.
  */
 onMounted(() => {
   const { session, token } = route.query;
@@ -57,6 +59,7 @@ onMounted(() => {
   } catch {
     failure.value = "This sign-in link is incomplete";
   }
+  void router.replace({ path: route.path });
 });
 
 async function signIn() {

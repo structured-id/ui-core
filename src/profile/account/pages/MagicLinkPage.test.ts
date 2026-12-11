@@ -5,9 +5,13 @@ const api = vi.hoisted(() => ({
   query: {} as Record<string, unknown>,
   verifyMagicLink: vi.fn(),
   onLoginSuccess: vi.fn(),
+  replace: vi.fn(),
 }));
 
-vi.mock("vue-router", () => ({ useRoute: () => ({ query: api.query }) }));
+vi.mock("vue-router", () => ({
+  useRoute: () => ({ path: "/account/verify", query: api.query }),
+  useRouter: () => ({ replace: api.replace }),
+}));
 vi.mock("@structured-id/ids", () => ({
   MagicLinkId: { parse: (s: string) => s },
 }));
@@ -53,11 +57,13 @@ describe("MagicLinkPage", () => {
 
   // Regression: the page spent the single-use link as soon as it loaded, so a
   // browser prerender or a mail scanner that runs the page's script consumed
-  // it before the user did. Opening the link only shows the page.
+  // it before the user did. Opening the link only shows the page, and its
+  // token leaves the address bar (history, Referer).
   it("does not use the link when the page opens", async () => {
     mountPage();
     await flushPromises();
     expect(api.verifyMagicLink).not.toHaveBeenCalled();
+    expect(api.replace).toHaveBeenCalledWith({ path: "/account/verify" });
   });
 
   // The user's own action uses the link and continues the sign-in.
