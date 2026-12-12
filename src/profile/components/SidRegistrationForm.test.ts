@@ -29,12 +29,12 @@ const quasarStubs = {
     emits: ["submit"],
   },
   "q-input": {
-    props: ["modelValue", "error", "errorMessage"],
+    props: ["modelValue", "error", "errorMessage", "disable"],
     emits: ["update:modelValue"],
     // The form re-validates the confirmation through the QInput API.
     methods: { validate: () => true },
     template:
-      '<input :value="modelValue" :data-error="error ? errorMessage : undefined" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+      '<input :value="modelValue" :disabled="disable" :data-error="error ? errorMessage : undefined" @input="$emit(\'update:modelValue\', $event.target.value)" />',
   },
   "q-btn": {
     props: ["disable"],
@@ -92,6 +92,46 @@ describe("SidRegistrationForm", () => {
   it("renders with default title", () => {
     const w = mountForm();
     expect(w.text()).toContain("Create account");
+  });
+
+  // A registration whose outcome is not known yet continues as submitted:
+  // its fields cannot be edited, emptied fields do not hold its button, and
+  // a click or Enter reaches registerFn once even when repeated. Bug
+  // prevented: fields reopened after the interruption, so an emptied field
+  // blocked the retry and a changed one looked as if it applied, while the
+  // retry continued the first registration.
+  it("a held registration locks its fields and submits once", async () => {
+    let finish: () => void = () => {};
+    let calls = 0;
+    const held = vi.fn((identifier: string) => {
+      void identifier;
+      // The first submission is interrupted; the held one stays open.
+      if (++calls === 1) return Promise.reject(new Error("unconfirmed"));
+      return new Promise<void>((resolve) => (finish = () => resolve()));
+    });
+    const w = mountForm({ registerFn: held });
+    const [principal, password, confirm] = w.findAll("input");
+    await principal.setValue("held@example.com");
+    await password.setValue("a-long-password-1");
+    await confirm.setValue("a-long-password-1");
+    await w.find("form").trigger("submit");
+    await flushPromises();
+    w.findComponent({ name: "SidPasswordCeremony" }).vm.$emit("settled");
+    await w.setProps({ held: true });
+    held.mockClear();
+
+    for (const input of w.findAll("input")) {
+      expect(input.attributes("disabled")).toBeDefined();
+    }
+    const button = w.find("button");
+    expect(button.attributes("disabled")).toBeUndefined();
+
+    await w.find("form").trigger("submit");
+    await w.find("form").trigger("submit");
+    expect(held).toHaveBeenCalledTimes(1);
+    expect(held.mock.calls[0][0]).toBe("held@example.com");
+    finish();
+    await flushPromises();
   });
 
   it("renders custom title", () => {

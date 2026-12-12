@@ -78,7 +78,7 @@
           outlined
           autocomplete="off"
           spellcheck="false"
-          :disable="loading"
+          :disable="locked"
           :rules="[(v: string) => !!v.trim() || claimTokenRequiredText]"
           :error="!!fieldErrors.claimToken"
           :error-message="fieldErrors.claimToken"
@@ -104,7 +104,7 @@
           v-model="inviteCode"
           :label="inviteCodeLabel"
           outlined
-          :disable="loading || inviteFromUrl"
+          :disable="locked || inviteFromUrl"
           maxlength="8"
           mask="XXXXXXXX"
           :rules="
@@ -133,7 +133,7 @@
 
         <sid-principal-input
           v-model="identifier"
-          :disable="loading"
+          :disable="locked"
           :label="identifierLabel"
           :types="principalTypes"
           :texts="principalTexts"
@@ -154,7 +154,7 @@
           :type="showPassword ? 'text' : 'password'"
           :label="passwordLabel"
           outlined
-          :disable="loading"
+          :disable="locked"
           :lazy-rules="false"
           :rules="passwordRules"
           :error="!!fieldErrors.password"
@@ -181,7 +181,7 @@
           :type="showPassword ? 'text' : 'password'"
           :label="confirmPasswordLabel"
           outlined
-          :disable="loading"
+          :disable="locked"
           :lazy-rules="false"
           :rules="[
             (v: string) => !!v || passwordRequiredText,
@@ -200,13 +200,7 @@
           color="primary"
           class="full-width"
           :loading="loading"
-          :disable="
-            !principalValid ||
-            !password ||
-            (showConfirmPassword && !confirmPassword) ||
-            (claimRequired && !claimToken.trim()) ||
-            (inviteRequired && !claimRequired && !inviteCode)
-          "
+          :disable="!submittable"
           data-test="submit"
         />
       </q-form>
@@ -350,6 +344,13 @@ const props = withDefaults(
     principalTypes?: AcceptedPrincipalType[];
     /** Replacements for the identifier field's texts. */
     principalTexts?: Partial<PrincipalInputTexts>;
+    /**
+     * A submitted registration whose outcome is not known yet: the fields
+     * keep what was submitted and cannot be edited, and the button (or
+     * Enter) submits again so that `registerFn` continues that registration
+     * rather than registering anything new.
+     */
+    held?: boolean;
   }>(),
   {
     title: "Create account",
@@ -387,7 +388,25 @@ const props = withDefaults(
     principalTypes: () => ["email", "phone", "username"],
     principalTexts: () => ({}),
     acceptedText: "Account created",
+    held: false,
   },
+);
+
+/** The fields are read-only while a submission runs or is held. */
+const locked = computed(() => loading.value || props.held);
+
+/**
+ * Whether the button submits. A held registration continues with what was
+ * submitted, so the fields' current state does not gate it.
+ */
+const submittable = computed(
+  () =>
+    props.held ||
+    (principalValid.value &&
+      !!password.value &&
+      (!props.showConfirmPassword || !!confirmPassword.value) &&
+      (!props.claimRequired || !!claimToken.value.trim()) &&
+      (!props.inviteRequired || props.claimRequired || !!inviteCode.value)),
 );
 
 // The claim registration is a scenario of its own: its admission rules are
@@ -446,6 +465,8 @@ const progress = ref<PasswordOperationProgress | null>(null);
 const ceremony = ref<CeremonyOutcome | null>(null);
 /** What the form announces once the ceremony has closed. */
 let announce: (() => void) | undefined;
+/** The identifier of the last submission, as the form normalized it. */
+let lastSubmitted: ReturnType<typeof normalizePrincipal> | null = null;
 
 const passwordRef = ref<ValidatableInput | null>(null);
 const confirmRef = ref<ValidatableInput | null>(null);
@@ -483,7 +504,13 @@ const claimToken = ref("");
 const showClaimToken = ref(false);
 
 async function onSubmit() {
-  if (props.showConfirmPassword && password.value !== confirmPassword.value) {
+  // A running submission is not started twice (a repeated Enter).
+  if (loading.value) return;
+  if (
+    !props.held &&
+    props.showConfirmPassword &&
+    password.value !== confirmPassword.value
+  ) {
     error.value = props.passwordsMismatchText;
     return;
   }
@@ -497,10 +524,16 @@ async function onSubmit() {
   (document.activeElement as HTMLElement | null)?.blur?.();
 
   try {
-    const normalized = normalizePrincipal(
-      identifier.value,
-      effectiveUsernameMinLength.value,
-    );
+    // A held registration continues as it was submitted: the identifier the
+    // form normalized then, not whatever the locked field shows now.
+    const normalized =
+      props.held && lastSubmitted
+        ? lastSubmitted
+        : normalizePrincipal(
+            identifier.value,
+            effectiveUsernameMinLength.value,
+          );
+    lastSubmitted = normalized;
     const extras: RegistrationExtras = props.claimRequired
       ? { claimToken: claimToken.value.trim() }
       : { inviteCode: inviteCode.value || undefined };
