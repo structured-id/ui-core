@@ -161,6 +161,39 @@ describe("SidRegistrationForm", () => {
     expect(w.find("input").attributes("disabled")).toBeUndefined();
   });
 
+  // A failure the application answers by holding the registration is no
+  // refusal: nothing is animated as refused, its status and the focused
+  // button are there at once. Bug prevented: an interruption shown as a red
+  // refusal for over two seconds while the application's countdown ran, and
+  // a keyboard user left without a focused control.
+  it("a held failure skips the refusal and focuses the button", async () => {
+    const mounted: { form?: ReturnType<typeof mountForm> } = {};
+    const interrupted = vi.fn(() => {
+      // As an application does: it holds the registration, then fails.
+      void mounted.form?.setProps({
+        held: true,
+        status: "Retrying in 2 seconds",
+      });
+      return Promise.reject(new Error("unconfirmed"));
+    });
+    const w = mountForm({ registerFn: interrupted });
+    mounted.form = w;
+    const [principal, password, confirm] = w.findAll("input");
+    await principal.setValue("held@example.com");
+    await password.setValue("a-long-password-1");
+    await confirm.setValue("a-long-password-1");
+    await w.find("form").trigger("submit");
+    await flushPromises();
+
+    expect(w.find(".ceremony").exists()).toBe(false);
+    expect(w.find('[data-test="message"]').text()).toBe(
+      "Retrying in 2 seconds",
+    );
+    expect(document.activeElement).toBe(w.find("button").element);
+    expect(w.emitted("error")).toHaveLength(1);
+    w.unmount();
+  });
+
   it("renders custom title", () => {
     const w = mountForm({ title: "Join us" });
     expect(w.text()).toContain("Join us");

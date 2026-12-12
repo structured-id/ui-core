@@ -198,6 +198,7 @@
         </q-input>
 
         <q-btn
+          ref="submitRef"
           type="submit"
           :label="submitLabel"
           color="primary"
@@ -223,7 +224,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, useSlots } from "vue";
+import { ref, computed, watch, nextTick, useSlots } from "vue";
 import { SidPasswordCeremony, SidPrincipalInput } from "../../quasar";
 import type { CeremonyOutcome } from "../../quasar";
 import type { PasswordOperationProgress } from "../composables/useAuth";
@@ -501,6 +502,21 @@ let lastSubmitted: ReturnType<typeof normalizePrincipal> | null = null;
 
 const passwordRef = ref<ValidatableInput | null>(null);
 const confirmRef = ref<ValidatableInput | null>(null);
+const submitRef = ref<{ $el: HTMLElement } | null>(null);
+
+// A held registration's fields are disabled and the button is the only
+// control left: whenever it becomes usable again the keyboard focus goes to
+// it, so Enter reaches it (a submission blurred the focus, and a button
+// spinning while its application repeats a step cannot keep it).
+watch(
+  () =>
+    props.held && !props.heldBusy && !loading.value && ceremony.value === null,
+  async (usable) => {
+    if (!usable) return;
+    await nextTick();
+    submitRef.value?.$el.focus();
+  },
+);
 
 const { policy } = usePasswordPolicy(props.passwordPolicyFn);
 
@@ -613,8 +629,21 @@ async function onSubmit() {
       : bound
         ? null
         : refusalMessage(e, "Registration failed");
-    announce = () => emit("error", err);
-    ceremony.value = "refused";
+    // The application's answer to this failure reaches the props after its
+    // render: by then it either holds the registration or lets it fail.
+    await nextTick();
+    if (props.held) {
+      // Not a refusal: the outcome is unknown and the application says so in
+      // its status line. Nothing is animated as refused; the fields, the
+      // status and the button come back at once.
+      error.value = null;
+      progress.value = null;
+      ceremony.value = null;
+      emit("error", err);
+    } else {
+      announce = () => emit("error", err);
+      ceremony.value = "refused";
+    }
   } finally {
     loading.value = false;
   }
