@@ -194,6 +194,50 @@ describe("SidRegistrationForm", () => {
     w.unmount();
   });
 
+  // With an application's `progress` slot, a held failure schedules no late
+  // settlement: a retry started right after it keeps its progress shown
+  // until it ends. Bug prevented: the held attempt's deferred settlement
+  // closing the retry's progress, or announcing its result early.
+  it("a held failure leaves a following retry's progress open", async () => {
+    vi.useFakeTimers();
+    try {
+      const mounted: { form?: ReturnType<typeof mount> } = {};
+      let calls = 0;
+      const flaky = vi.fn(() => {
+        if (++calls === 1) {
+          void mounted.form?.setProps({ held: true, status: "Unconfirmed" });
+          return Promise.reject(new Error("unconfirmed"));
+        }
+        return new Promise<void>(() => {});
+      });
+      const w = mount(SidRegistrationForm, {
+        props: { registerFn: flaky },
+        global: {
+          stubs: { ...quasarStubs, "router-link": { template: "<a />" } },
+        },
+        slots: { progress: '<div class="progress-slot" />' },
+        attachTo: document.body,
+      });
+      mounted.form = w;
+      const [principal, password, confirm] = w.findAll("input");
+      await principal.setValue("held@example.com");
+      await password.setValue("a-long-password-1");
+      await confirm.setValue("a-long-password-1");
+      await w.find("form").trigger("submit");
+      await flushPromises();
+      expect(w.find(".progress-slot").exists()).toBe(false);
+
+      await w.find("form").trigger("submit");
+      await flushPromises();
+      expect(w.find(".progress-slot").exists()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(w.find(".progress-slot").exists()).toBe(true);
+      w.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("renders custom title", () => {
     const w = mountForm({ title: "Join us" });
     expect(w.text()).toContain("Join us");

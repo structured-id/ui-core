@@ -568,6 +568,8 @@ async function onSubmit() {
     return;
   }
 
+  /** The failure was held: nothing of this attempt is left to settle. */
+  let heldFailure = false;
   loading.value = true;
   error.value = null;
   fieldErrors.value = {};
@@ -636,6 +638,7 @@ async function onSubmit() {
       // Not a refusal: the outcome is unknown and the application says so in
       // its status line. Nothing is animated as refused; the fields, the
       // status and the button come back at once.
+      heldFailure = true;
       error.value = null;
       progress.value = null;
       ceremony.value = null;
@@ -651,8 +654,9 @@ async function onSubmit() {
   // report came in this same turn: the slot keeps it for one painted frame
   // (the second animation frame runs after the first has been painted). A
   // background tab may run no frames at all, so a timer settles it then;
-  // whichever comes first settles, once.
-  if (slots.progress) {
+  // whichever comes first settles, once. A held failure already closed its
+  // attempt; a late settlement would close the retry that follows it.
+  if (slots.progress && !heldFailure) {
     let settled = false;
     const settle = () => {
       if (settled) return;
