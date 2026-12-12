@@ -134,6 +134,33 @@ describe("SidRegistrationForm", () => {
     await flushPromises();
   });
 
+  // While its application waits to retry, the held form shows the given
+  // status, and its one button (or Enter) does the application's action
+  // instead of submitting. Bug prevented: a press during the wait starting
+  // a submission beside the pending retry.
+  it("a held action replaces the submission", async () => {
+    const action = vi.fn();
+    const submit = vi.fn();
+    const w = mountForm({
+      registerFn: submit,
+      held: true,
+      status: "Retrying in 5 seconds",
+      heldAction: action,
+      submitLabel: "Cancel",
+    });
+    expect(w.find('[data-test="message"]').text()).toBe(
+      "Retrying in 5 seconds",
+    );
+    await w.find("form").trigger("submit");
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
+
+    // Released: the fields are editable and the held status is gone.
+    await w.setProps({ held: false, heldAction: undefined, status: undefined });
+    expect(w.find('[data-test="message"]').exists()).toBe(false);
+    expect(w.find("input").attributes("disabled")).toBeUndefined();
+  });
+
   it("renders custom title", () => {
     const w = mountForm({ title: "Join us" });
     expect(w.text()).toContain("Join us");

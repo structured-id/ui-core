@@ -31,12 +31,15 @@
       </q-banner>
 
       <q-banner
-        v-if="error && !ceremony"
-        class="bg-negative text-white q-mb-md"
+        v-if="message && !ceremony"
+        class="q-mb-md"
+        :class="held ? 'bg-grey-3' : 'bg-negative text-white'"
         rounded
         dense
+        role="status"
+        data-test="message"
       >
-        {{ error }}
+        {{ message }}
       </q-banner>
 
       <q-banner
@@ -199,7 +202,7 @@
           :label="submitLabel"
           color="primary"
           class="full-width"
-          :loading="loading"
+          :loading="loading || (held && heldBusy)"
           :disable="!submittable"
           data-test="submit"
         />
@@ -351,6 +354,19 @@ const props = withDefaults(
      * rather than registering anything new.
      */
     held?: boolean;
+    /**
+     * The one status line the application gives (a countdown to its retry,
+     * why the registration is not confirmed, or how its own retry ended),
+     * shown in place of the form's own message while set.
+     */
+    status?: string;
+    /**
+     * While held: what the button (and Enter) does instead of submitting,
+     * such as stopping a pending automatic retry.
+     */
+    heldAction?: () => void;
+    /** While held: the application is repeating a step itself. */
+    heldBusy?: boolean;
   }>(),
   {
     title: "Create account",
@@ -389,6 +405,21 @@ const props = withDefaults(
     principalTexts: () => ({}),
     acceptedText: "Account created",
     held: false,
+    status: undefined,
+    heldAction: undefined,
+    heldBusy: false,
+  },
+);
+
+/** The one message the form shows: the application's status, or its own. */
+const message = computed(() => props.status || error.value);
+
+// Released, the fields are editable again and the held message no longer
+// describes anything: the form starts without it.
+watch(
+  () => props.held,
+  (held) => {
+    if (!held) error.value = null;
   },
 );
 
@@ -505,7 +536,13 @@ const showClaimToken = ref(false);
 
 async function onSubmit() {
   // A running submission is not started twice (a repeated Enter).
-  if (loading.value) return;
+  if (loading.value || (props.held && props.heldBusy)) return;
+  // A held registration's button does what its application says, such as
+  // stopping a pending retry, without starting a submission.
+  if (props.held && props.heldAction) {
+    props.heldAction();
+    return;
+  }
   if (
     !props.held &&
     props.showConfirmPassword &&
