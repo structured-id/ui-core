@@ -29,12 +29,12 @@ const quasarStubs = {
     emits: ["submit"],
   },
   "q-input": {
-    props: ["modelValue", "error", "errorMessage"],
+    props: ["modelValue", "error", "errorMessage", "disable"],
     emits: ["update:modelValue"],
     // The form re-validates the confirmation through the QInput API.
     methods: { validate: () => true },
     template:
-      '<input :value="modelValue" :data-error="error ? errorMessage : undefined" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+      '<input :value="modelValue" :disabled="disable" :data-error="error ? errorMessage : undefined" @input="$emit(\'update:modelValue\', $event.target.value)" />',
   },
   "q-btn": {
     props: ["disable"],
@@ -92,6 +92,150 @@ describe("SidRegistrationForm", () => {
   it("renders with default title", () => {
     const w = mountForm();
     expect(w.text()).toContain("Create account");
+  });
+
+  // A registration whose outcome is not known yet continues as submitted:
+  // its fields cannot be edited, emptied fields do not hold its button, and
+  // a click or Enter reaches registerFn once even when repeated. Bug
+  // prevented: fields reopened after the interruption, so an emptied field
+  // blocked the retry and a changed one looked as if it applied, while the
+  // retry continued the first registration.
+  it("a held registration locks its fields and submits once", async () => {
+    let finish: () => void = () => {};
+    let calls = 0;
+    const held = vi.fn((identifier: string) => {
+      void identifier;
+      // The first submission is interrupted; the held one stays open.
+      if (++calls === 1) return Promise.reject(new Error("unconfirmed"));
+      return new Promise<void>((resolve) => (finish = () => resolve()));
+    });
+    const w = mountForm({ registerFn: held });
+    const [principal, password, confirm] = w.findAll("input");
+    await principal.setValue("held@example.com");
+    await password.setValue("a-long-password-1");
+    await confirm.setValue("a-long-password-1");
+    await w.find("form").trigger("submit");
+    await flushPromises();
+    w.findComponent({ name: "SidPasswordCeremony" }).vm.$emit("settled");
+    await w.setProps({ held: true });
+    held.mockClear();
+
+    for (const input of w.findAll("input")) {
+      expect(input.attributes("disabled")).toBeDefined();
+    }
+    const button = w.find("button");
+    expect(button.attributes("disabled")).toBeUndefined();
+
+    await w.find("form").trigger("submit");
+    await w.find("form").trigger("submit");
+    expect(held).toHaveBeenCalledTimes(1);
+    expect(held.mock.calls[0][0]).toBe("held@example.com");
+    finish();
+    await flushPromises();
+  });
+
+  // While its application waits to retry, the held form shows the given
+  // status, and its one button (or Enter) does the application's action
+  // instead of submitting. Bug prevented: a press during the wait starting
+  // a submission beside the pending retry.
+  it("a held action replaces the submission", async () => {
+    const action = vi.fn();
+    const submit = vi.fn();
+    const w = mountForm({
+      registerFn: submit,
+      held: true,
+      status: "Retrying in 5 seconds",
+      heldAction: action,
+      submitLabel: "Cancel",
+    });
+    expect(w.find('[data-test="message"]').text()).toBe(
+      "Retrying in 5 seconds",
+    );
+    await w.find("form").trigger("submit");
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
+
+    // Released: the fields are editable and the held status is gone.
+    await w.setProps({ held: false, heldAction: undefined, status: undefined });
+    expect(w.find('[data-test="message"]').exists()).toBe(false);
+    expect(w.find("input").attributes("disabled")).toBeUndefined();
+  });
+
+  // A failure the application answers by holding the registration is no
+  // refusal: nothing is animated as refused, its status and the focused
+  // button are there at once. Bug prevented: an interruption shown as a red
+  // refusal for over two seconds while the application's countdown ran, and
+  // a keyboard user left without a focused control.
+  it("a held failure skips the refusal and focuses the button", async () => {
+    const mounted: { form?: ReturnType<typeof mountForm> } = {};
+    const interrupted = vi.fn(() => {
+      // As an application does: it holds the registration, then fails.
+      void mounted.form?.setProps({
+        held: true,
+        status: "Retrying in 2 seconds",
+      });
+      return Promise.reject(new Error("unconfirmed"));
+    });
+    const w = mountForm({ registerFn: interrupted });
+    mounted.form = w;
+    const [principal, password, confirm] = w.findAll("input");
+    await principal.setValue("held@example.com");
+    await password.setValue("a-long-password-1");
+    await confirm.setValue("a-long-password-1");
+    await w.find("form").trigger("submit");
+    await flushPromises();
+
+    expect(w.find(".ceremony").exists()).toBe(false);
+    expect(w.find('[data-test="message"]').text()).toBe(
+      "Retrying in 2 seconds",
+    );
+    expect(document.activeElement).toBe(w.find("button").element);
+    expect(w.emitted("error")).toHaveLength(1);
+    w.unmount();
+  });
+
+  // With an application's `progress` slot, a held failure schedules no late
+  // settlement: a retry started right after it keeps its progress shown
+  // until it ends. Bug prevented: the held attempt's deferred settlement
+  // closing the retry's progress, or announcing its result early.
+  it("a held failure leaves a following retry's progress open", async () => {
+    vi.useFakeTimers();
+    try {
+      const mounted: { form?: ReturnType<typeof mount> } = {};
+      let calls = 0;
+      const flaky = vi.fn(() => {
+        if (++calls === 1) {
+          void mounted.form?.setProps({ held: true, status: "Unconfirmed" });
+          return Promise.reject(new Error("unconfirmed"));
+        }
+        return new Promise<void>(() => {});
+      });
+      const w = mount(SidRegistrationForm, {
+        props: { registerFn: flaky },
+        global: {
+          stubs: { ...quasarStubs, "router-link": { template: "<a />" } },
+        },
+        slots: { progress: '<div class="progress-slot" />' },
+        attachTo: document.body,
+      });
+      mounted.form = w;
+      const [principal, password, confirm] = w.findAll("input");
+      await principal.setValue("held@example.com");
+      await password.setValue("a-long-password-1");
+      await confirm.setValue("a-long-password-1");
+      await w.find("form").trigger("submit");
+      await flushPromises();
+      expect(w.find(".progress-slot").exists()).toBe(false);
+
+      await w.find("form").trigger("submit");
+      await flushPromises();
+      expect(w.find(".progress-slot").exists()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(w.find(".progress-slot").exists()).toBe(true);
+      w.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("renders custom title", () => {
