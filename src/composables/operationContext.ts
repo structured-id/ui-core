@@ -97,6 +97,20 @@ export function encodeOperationKey(key: string): string {
   return `"${key.replace(/[\\"]/g, (c) => `\\${c}`)}"`;
 }
 
+/** How the server's periods are named beyond their number. */
+export interface OperationContextOptions {
+  /**
+   * The headers the server answers a period with that qualify it, such as
+   * the generation a private store issues it in. Each is sent with every
+   * command named with that period, exactly as issued with it; a retry
+   * passes its own, and none is ever attached to it.
+   */
+  periodQualifiers?: readonly string[];
+}
+
+/** An issued period, as the commands named with it carry it. */
+type Issued = Record<string, string>;
+
 /**
  * An interceptor naming every new keyed command by a fresh key and the
  * current period; other calls pass untouched. A caller retrying one command
@@ -104,26 +118,39 @@ export function encodeOperationKey(key: string): string {
  * read from the server the calls go to, once, and again only when it is
  * about to stop being admitted.
  */
-export function operationContext(): RpcInterceptor {
-  let current: { period: string; until: number } | null = null;
-  let pending: Promise<string> | null = null;
+export function operationContext(
+  options: OperationContextOptions = {},
+): RpcInterceptor {
+  const qualifiers = options.periodQualifiers ?? [];
+  let current: { issued: Issued; until: number } | null = null;
+  let pending: Promise<Issued> | null = null;
 
-  function period(fetch: () => Promise<OperationPeriod>): Promise<string> {
+  function period(
+    fetch: () => Promise<[OperationPeriod, RpcMetadata]>,
+  ): Promise<Issued> {
     if (current && Date.now() < current.until) {
-      return Promise.resolve(current.period);
+      return Promise.resolve(current.issued);
     }
     // Concurrent first calls share one read.
     pending ??= fetch()
-      .then((answer) => {
+      .then(([answer, headers]) => {
         const until = answer.acceptedUntil
           ? Number(answer.acceptedUntil.seconds) * 1000 +
             Math.floor(answer.acceptedUntil.nanos / 1e6)
           : 0;
-        current = {
-          period: answer.period.toString(),
-          until: until - PERIOD_MARGIN_MS,
-        };
-        return current.period;
+        const issued: Issued = { [OPERATION_PERIOD]: answer.period.toString() };
+        for (const name of qualifiers) {
+          const value = headers[name];
+          if (typeof value !== "string") {
+            throw new RpcError(
+              `the period came without its ${name}`,
+              "FAILED_PRECONDITION",
+            );
+          }
+          issued[name] = value;
+        }
+        current = { issued, until: until - PERIOD_MARGIN_MS };
+        return issued;
       })
       .finally(() => {
         pending = null;
@@ -161,18 +188,21 @@ export function operationContext(): RpcInterceptor {
       // The underlying call is held in a box: a UnaryCall is thenable, and
       // a promise resolving to it would wait for its whole response.
       const call = within(
-        period(
-          () =>
-            next(
-              OperationService.methods[0] as MethodInfo,
-              GetOperationPeriodRequest.create(),
-              { ...shared, meta: plain, timeout: PERIOD_READ_TIMEOUT_MS },
-            ).response as Promise<OperationPeriod>,
-        ),
+        period(() => {
+          const read = next(
+            OperationService.methods[0] as MethodInfo,
+            GetOperationPeriodRequest.create(),
+            { ...shared, meta: plain, timeout: PERIOD_READ_TIMEOUT_MS },
+          );
+          return Promise.all([
+            read.response as Promise<OperationPeriod>,
+            read.headers,
+          ]);
+        }),
         abort,
         deadline,
-      ).then((p) => {
-        sent[OPERATION_PERIOD] = p;
+      ).then((issued) => {
+        Object.assign(sent, issued);
         return {
           inner: next(method, input, {
             ...options,
