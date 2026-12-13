@@ -117,6 +117,37 @@ describe("account API transport", () => {
     expect(options.meta).toEqual({});
   });
 
+  // An application whose API qualifies its periods names the qualifiers once
+  // at setup; every new keyed command then carries the ones its period was
+  // issued with.
+  it("sends the period qualifiers the application names", async () => {
+    initAccountApi({
+      baseUrl: "",
+      operations: { periodQualifiers: ["x-generation"] },
+    });
+    const context = account().interceptors![1];
+    const sent: RpcOptions[] = [];
+    const next = (method: MethodInfo, _input: object, options: RpcOptions) => {
+      sent.push(options);
+      const read = method.name === "GetOperationPeriod";
+      const response = Promise.resolve(
+        read ? { period: 7n, acceptedUntil: undefined } : {},
+      );
+      return {
+        headers: Promise.resolve(read ? { "x-generation": "g1" } : {}),
+        response,
+        status: Promise.resolve({ code: "OK", detail: "" }),
+        trailers: Promise.resolve({}),
+      } as never;
+    };
+    const keyed = {
+      name: "Change",
+      options: { "sid.v1.common.retry": { keyed: true } },
+    } as unknown as MethodInfo;
+    await context.interceptUnary!(next as never, keyed, {}, {}).response;
+    expect(sent.at(-1)!.meta!["x-generation"]).toBe("g1");
+  });
+
   it("is unusable before it is set up", () => {
     expect(() => getAccountTransport()).toThrow(
       "account API transport not initialized",
