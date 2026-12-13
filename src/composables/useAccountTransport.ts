@@ -10,13 +10,18 @@
 import { GrpcWebFetchTransport } from "@protobuf-ts/grpcweb-transport";
 import type { RpcInterceptor, RpcTransport } from "@protobuf-ts/runtime-rpc";
 import { bffCsrfToken } from "./useBffAuth";
-import { operationContext } from "./operationContext";
+import {
+  operationContext,
+  type OperationContextOptions,
+} from "./operationContext";
 import { decodedStatusMessages } from "./statusMessage";
 
 /** Where the account API is reached. */
 export interface AccountApiConfig {
   /** The UI host's base URL: "" for the page's own origin, where it usually is. */
   baseUrl: string;
+  /** How the API's operation periods are named beyond their number. */
+  operations?: OperationContextOptions;
 }
 
 let _account: RpcTransport | null = null;
@@ -54,7 +59,11 @@ export function initAccountApi(config: AccountApiConfig): void {
     // The period read passes the CSRF interceptor too: it is the next link.
     // The status messages are decoded where the transport answers, under
     // every other interceptor.
-    interceptors: [csrf, operationContext(), decodedStatusMessages()],
+    interceptors: [
+      csrf,
+      operationContext(config.operations),
+      decodedStatusMessages(),
+    ],
   });
 }
 
