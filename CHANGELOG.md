@@ -17,6 +17,14 @@ subjectId, and PrincipalSubjectType is gone.
 
 * password ceremonies on the ZKPP client as a major release ([5ba1e7b](https://github.com/structured-id/ui-core/commit/5ba1e7bac6d8ba42a6a7ad97e890639c24694f13))
 
+## [4.30.0](https://github.com/structured-id/ui-core/compare/v4.29.2...v4.30.0) (2026-12-13)
+
+
+### Features
+
+* **account:** pass operation period qualifiers to the account transport ([#257](https://github.com/structured-id/ui-core/issues/257)) ([aeb9c01](https://github.com/structured-id/ui-core/commit/aeb9c0162675a53ccb5620b5f8b59081650742e3)), closes [#254](https://github.com/structured-id/ui-core/issues/254)
+* **operation:** send the qualifiers a period was issued with ([#255](https://github.com/structured-id/ui-core/issues/255)) ([b604950](https://github.com/structured-id/ui-core/commit/b60495003c1b4124e1df13db59ef9c10aae33a7c)), closes [#254](https://github.com/structured-id/ui-core/issues/254)
+
 ## [4.29.2](https://github.com/structured-id/ui-core/compare/v4.29.1...v4.29.2) (2026-12-12)
 
 
