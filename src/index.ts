@@ -42,6 +42,7 @@ export {
   encodeOperationKey,
   OPERATION_KEY,
   OPERATION_PERIOD,
+  type OperationContextOptions,
 } from "./composables/operationContext";
 
 // Stores

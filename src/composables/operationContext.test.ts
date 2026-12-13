@@ -28,6 +28,7 @@ function chain(
   period: bigint,
   untilMs = Date.now() + 3_600_000,
   refused = false,
+  readHeaders: Record<string, string> = {},
 ) {
   const sent: Array<{ method: MethodInfo; options: RpcOptions }> = [];
   const next = vi.fn(
@@ -51,7 +52,7 @@ function chain(
         detail: "",
       });
       return {
-        headers: Promise.resolve({ answered: "yes" }),
+        headers: Promise.resolve(read ? readHeaders : { answered: "yes" }),
         response,
         status,
         trailers: Promise.resolve({}),
@@ -260,6 +261,53 @@ describe("operation context", () => {
       code: "DEADLINE_EXCEEDED",
     });
     expect(typeof sent[0].timeout).toBe("number");
+  });
+
+  // A server whose periods are qualified by an answer header (for example a
+  // generation) gets that header back with every command named with the
+  // period, as issued with it: a later period's qualifier never goes with
+  // an earlier period.
+  it("sends the qualifiers the period was issued with", async () => {
+    const interceptor = operationContext({
+      periodQualifiers: ["x-generation"],
+    });
+    const first = chain(7n, Date.now() + 1_000, false, {
+      "x-generation": "g1",
+    });
+    const meta = (await call(interceptor, first)).meta!;
+    expect(meta[OPERATION_PERIOD]).toBe("7");
+    expect(meta["x-generation"]).toBe("g1");
+    const second = chain(8n, Date.now() + 3_600_000, false, {
+      "x-generation": "g2",
+    });
+    const next = (await call(interceptor, second)).meta!;
+    expect([next[OPERATION_PERIOD], next["x-generation"]]).toEqual(["8", "g2"]);
+  });
+
+  // A retry repeats exactly what its caller kept: the current qualifier is
+  // never attached to a saved command, which the server then refuses rather
+  // than taking as current.
+  it("adds no qualifier to a retry", async () => {
+    const c = chain(9n, undefined, false, { "x-generation": "now" });
+    const given = { [OPERATION_KEY]: '"mine"', [OPERATION_PERIOD]: "3" };
+    const options = await call(
+      operationContext({ periodQualifiers: ["x-generation"] }),
+      c,
+      KEYED,
+      { meta: given },
+    );
+    expect(options.meta).toEqual(given);
+  });
+
+  // A period issued without a qualifier the caller expects is not used:
+  // the command would be refused, and no other value may stand in for it.
+  it("fails a command whose period came without its qualifier", async () => {
+    const answered = operationContext({
+      periodQualifiers: ["x-generation"],
+    }).interceptUnary!(chain(7n).next as never, KEYED, {}, {});
+    await expect(answered.response).rejects.toMatchObject({
+      code: "FAILED_PRECONDITION",
+    });
   });
 
   // RFC 9651 §3.3.3: a String escapes DQUOTE and backslash and holds
