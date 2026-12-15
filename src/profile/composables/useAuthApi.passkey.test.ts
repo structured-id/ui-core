@@ -57,7 +57,7 @@ describe("passkey sign-in", () => {
     });
   });
 
-  it("finishes a discoverable passkey without a principal", async () => {
+  it("finishes with the assertion alone", async () => {
     const credential = new Uint8Array([7]);
     call("webAuthnAuthenticationFinish").mockRejectedValueOnce(
       new Error("stop after the request"),

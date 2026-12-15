@@ -137,8 +137,9 @@ describe("second factor", () => {
 });
 
 describe("passkey sign-in", () => {
-  // The server finds the ceremony by the challenge the assertion signs, so
-  // no state key is sent; the answer must name its session.
+  // The server finds the ceremony by the challenge the assertion signs and
+  // the account by the start's login or the user handle, so the finish
+  // sends the assertion alone; the answer must name its session.
   it("sends the assertion alone and reads the session", async () => {
     answers("webAuthnAuthenticationFinish", {
       sessionId: SESSION.toWire(),
@@ -147,11 +148,8 @@ describe("passkey sign-in", () => {
       enrollableFactors: [],
     });
     const credential = new Uint8Array([1, 2]);
-    const result = await webAuthnAuthenticationFinish(credential, "a@b.c");
-    expect(sent("webAuthnAuthenticationFinish")).toEqual({
-      credential,
-      principal: "a@b.c",
-    });
+    const result = await webAuthnAuthenticationFinish(credential);
+    expect(sent("webAuthnAuthenticationFinish")).toEqual({ credential });
     expect(result.sessionId.equals(SESSION)).toBe(true);
   });
 

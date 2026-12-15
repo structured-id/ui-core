@@ -27,9 +27,9 @@ export interface PasskeySignIn {
  * The server finds the ceremony by the challenge the assertion signs.
  *
  * With `login` (as typed) the ceremony is for that account only: the issuer
- * looks it up and offers its passkeys, and a login that resolves to no
- * account is refused, never retried as another passkey. Without one the
- * passkey names its account itself (discoverable).
+ * binds it to the ceremony and accepts at the finish only a passkey of the
+ * account it resolves to. Without one the passkey names its account itself
+ * (discoverable). The start reveals nothing about whether the login exists.
  */
 export async function passkeyCeremony(
   login?: string | null,
@@ -37,7 +37,7 @@ export async function passkeyCeremony(
   const principal = login || undefined;
   const started = await webAuthnAuthenticationStart(principal);
   const assertion = await getPasskey(started.options);
-  const finished = await webAuthnAuthenticationFinish(assertion, principal);
+  const finished = await webAuthnAuthenticationFinish(assertion);
   return { sessionId: finished.sessionId, pending: finished.pending };
 }
 
