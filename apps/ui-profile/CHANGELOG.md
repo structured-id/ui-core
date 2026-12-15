@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.8.0...ui-profile-v0.9.0) (2026-12-15)
+
+
+### Features
+
+* **profile:** passkey sign-in without a login and a required passkey within the sign-in ([#259](https://github.com/structured-id/ui-core/issues/259)) ([a562994](https://github.com/structured-id/ui-core/commit/a562994582b1d23bf2f4a0bea57bca5c5980cf00)), refs [#258](https://github.com/structured-id/ui-core/issues/258)
+
 ## [0.8.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.7.0...ui-profile-v0.8.0) (2026-12-11)
 
 
