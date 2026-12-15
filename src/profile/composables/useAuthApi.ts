@@ -321,15 +321,16 @@ export type PasskeySignInResult = WithId<
 
 /**
  * Finish a passkey sign-in with the assertion; the server finds the ceremony
- * by the challenge the assertion signs. `pending` is the second factor the
- * sign-in still owes, kept for its completion.
+ * by the challenge the assertion signs, and the account by the login the
+ * start bound or the assertion's user handle, so the finish names none.
+ * `pending` is the second factor the sign-in still owes, kept for its
+ * completion.
  */
 export async function webAuthnAuthenticationFinish(
   credential: Uint8Array,
-  principal?: string,
 ): Promise<PasskeySignInResult> {
   const { response } = await client().webAuthnAuthenticationFinish(
-    principal ? { credential, principal } : { credential },
+    { credential },
     { meta: authMeta() },
   );
   return {

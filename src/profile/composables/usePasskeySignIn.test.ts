@@ -90,7 +90,6 @@ describe("usePasskeySignIn", () => {
     expect(getPasskey).toHaveBeenCalledWith(serverOptions);
     expect(vi.mocked(webAuthnAuthenticationFinish).mock.calls[0]).toEqual([
       assertion,
-      undefined,
     ]);
     expect(onSuccess).toHaveBeenCalledWith({
       sessionId: SESSION,
@@ -100,10 +99,12 @@ describe("usePasskeySignIn", () => {
     expect(error.value).toBeNull();
   });
 
-  // What is tested: a typed login goes to start and finish unchanged, and an
-  // empty field sends none, which asks for a discoverable passkey.
+  // What is tested: a typed login goes to the start unchanged and nowhere
+  // else (the start binds it to the ceremony; the finish names no account),
+  // and an empty field sends none, which asks for a discoverable passkey.
   // Bug prevented: an empty login sent as a login, which resolves to no
-  // account instead of letting the passkey name its own.
+  // account instead of letting the passkey name its own; a finish that names
+  // an account the server no longer reads.
   it("signs in for the typed login as typed, or discoverable without one", async () => {
     const assertion = encode({ id: "cred", clientExtensionResults: {} });
     served(assertion);
@@ -115,7 +116,6 @@ describe("usePasskeySignIn", () => {
     ]);
     expect(vi.mocked(webAuthnAuthenticationFinish).mock.calls[0]).toEqual([
       assertion,
-      "devauth-admin",
     ]);
 
     for (const empty of [null, undefined, ""]) {
@@ -127,7 +127,6 @@ describe("usePasskeySignIn", () => {
       ]);
       expect(vi.mocked(webAuthnAuthenticationFinish).mock.calls[0]).toEqual([
         assertion,
-        undefined,
       ]);
     }
   });
