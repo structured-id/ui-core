@@ -10,8 +10,21 @@ const api = vi.hoisted(() => ({
   verifyRecoveryCode: vi.fn(),
   startTotpEnrollment: vi.fn(),
   finishTotpEnrollment: vi.fn(),
+  webAuthnRegistrationStart: vi.fn(),
+  finishSignInPasskeyRegistration: vi.fn(),
+  requestStepUp: vi.fn(),
+  completeStepUp: vi.fn(),
+  createPasskey: vi.fn(),
+  getPasskey: vi.fn(),
   onLoginSuccess: vi.fn(),
 }));
+
+/** A refusal as the RPC layer reads it. */
+class Refused extends Error {
+  constructor(readonly reasonCode: number) {
+    super("refused");
+  }
+}
 
 // StepUpMethod: TOTP 1, WEBAUTHN 2, RECOVERY_CODE 3.
 vi.mock("../../index", () => ({
@@ -31,14 +44,25 @@ vi.mock("../../index", () => ({
   verifyRecoveryCode: api.verifyRecoveryCode,
   startTotpEnrollment: api.startTotpEnrollment,
   finishTotpEnrollment: api.finishTotpEnrollment,
+  webAuthnRegistrationStart: api.webAuthnRegistrationStart,
+  finishSignInPasskeyRegistration: api.finishSignInPasskeyRegistration,
+  requestStepUp: api.requestStepUp,
+  completeStepUp: api.completeStepUp,
   useLoginSuccess: () => ({ onLoginSuccess: api.onLoginSuccess }),
 }));
 
 vi.mock("../../../index", () => ({
+  PasskeyError: class PasskeyError extends Error {},
   base32: () => "SECRET",
+  createPasskey: api.createPasskey,
+  getPasskey: api.getPasskey,
   totpKeyUri: () => "otpauth://totp/x",
   refusalMessage: (_e: unknown, fallback: string) => fallback,
+  rpcRefusal: (e: unknown) =>
+    e instanceof Refused ? { reasonCode: e.reasonCode, metadata: {} } : null,
 }));
+
+import { ErrorReason } from "@structured-id/proto/sid/v1/common/errors";
 
 import MfaPage from "./MfaPage.vue";
 
@@ -138,6 +162,83 @@ describe("MfaPage", () => {
 
     expect(w.text()).toContain("AAAA-1111");
     expect(w.text()).toContain("BBBB-2222");
+  });
+
+  // A sign-in whose policy requires a passkey the account lacks registers
+  // it within the pending sign-in; a registration that leaves nothing owed
+  // delivers the session and continues the sign-in.
+  // Bug prevented: the page offered nothing for a required passkey, so the
+  // sign-in could never complete.
+  it("registers the required passkey and continues with its session", async () => {
+    api.pending = { secondFactors: [], enrollableFactors: [2] };
+    api.webAuthnRegistrationStart.mockResolvedValue({ options: "opts" });
+    api.createPasskey.mockResolvedValue("created");
+    api.finishSignInPasskeyRegistration.mockResolvedValue("s");
+    const w = mountPage();
+
+    await w.find("[data-test=passkey-action]").trigger("click");
+    await flushPromises();
+
+    expect(api.webAuthnRegistrationStart).toHaveBeenCalledWith(
+      undefined,
+      "sign-in",
+    );
+    expect(api.createPasskey).toHaveBeenCalledWith("opts");
+    expect(api.finishSignInPasskeyRegistration).toHaveBeenCalledWith("created");
+    expect(api.onLoginSuccess).toHaveBeenCalledWith({ sessionId: "s" });
+    expect(api.startTotpEnrollment).not.toHaveBeenCalled();
+  });
+
+  // A passkey that raised what the sign-in must prove is asked for once
+  // more: the same pending sign-in completes with its assertion, and the
+  // session cookie arrives with that answer.
+  // Bug prevented: a stored passkey and no way to finish the sign-in.
+  it("finishes with the new passkey's assertion when the issuer asks for it", async () => {
+    api.pending = { secondFactors: [], enrollableFactors: [2] };
+    api.webAuthnRegistrationStart.mockResolvedValue({ options: "opts" });
+    api.createPasskey.mockResolvedValue("created");
+    api.finishSignInPasskeyRegistration.mockRejectedValue(
+      new Refused(ErrorReason.STEP_UP_REQUIRED),
+    );
+    api.requestStepUp.mockResolvedValue({
+      challengeId: "c",
+      challenge: { oneofKind: "webauthnOptions", webauthnOptions: "assert" },
+    });
+    api.getPasskey.mockResolvedValue("assertion");
+    api.completeStepUp.mockResolvedValue({});
+    const w = mountPage();
+
+    await w.find("[data-test=passkey-action]").trigger("click");
+    await flushPromises();
+    expect(api.onLoginSuccess).not.toHaveBeenCalled();
+    expect(w.text()).toContain("Sign in with your new passkey");
+
+    await w.find("[data-test=passkey-action]").trigger("click");
+    await flushPromises();
+
+    expect(api.requestStepUp).toHaveBeenCalledWith(2, "pending");
+    expect(api.getPasskey).toHaveBeenCalledWith("assert");
+    expect(api.completeStepUp).toHaveBeenCalledWith(
+      2,
+      "c",
+      { webauthnAssertion: "assertion" },
+      "pending",
+    );
+    expect(api.onLoginSuccess).toHaveBeenCalledOnce();
+  });
+
+  // A verified code that leaves only the registration goes on to it rather
+  // than waiting for a session that is not coming.
+  it("goes on to the passkey once a code leaves only the registration", async () => {
+    api.pending = { secondFactors: [1], enrollableFactors: [] };
+    api.verifyTotp.mockResolvedValue({ enrollableFactors: [2] });
+    const w = mountPage();
+
+    challenge(w).vm.$emit("submit-totp", "123456");
+    await flushPromises();
+
+    expect(api.onLoginSuccess).not.toHaveBeenCalled();
+    expect(w.find("[data-test=passkey-owed]").exists()).toBe(true);
   });
 
   // Without a pending sign-in in this tab there is nothing to complete.

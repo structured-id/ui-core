@@ -1,10 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { StepUpMethod, completeStepUp, requestStepUp } from "./useAuthApi";
+import { SessionId } from "@structured-id/ids";
+import {
+  StepUpMethod,
+  completeStepUp,
+  finishSignInPasskeyRegistration,
+  requestStepUp,
+  webAuthnRegistrationStart,
+} from "./useAuthApi";
 import {
   endSignInStepUp,
   holdSignInStepUp,
   signInStepUp,
 } from "../signInStepUp";
+import {
+  endPendingSignIn,
+  holdPendingSignIn,
+  pendingSignIn,
+} from "../pendingSignIn";
 
 // The AuthService methods by client method name, separately for the sign-in
 // surface and the account API.
@@ -49,6 +61,7 @@ const OFFER = {
 
 beforeEach(() => {
   endSignInStepUp();
+  endPendingSignIn();
   sessionStorage.clear();
   for (const surface of Object.values(rpc)) {
     for (const fn of Object.values(surface)) fn.mockReset();
@@ -146,6 +159,66 @@ describe("the sign-in page's step-up", () => {
     ).toBeNull();
     expect(holdSignInStepUp(undefined)).toBeNull();
     expect(signInStepUp()).toBeNull();
+  });
+});
+
+describe("a pending sign-in's passkey", () => {
+  const PENDING = {
+    secondFactors: [],
+    enrollableFactors: [StepUpMethod.WEBAUTHN],
+    browserCsrf: "pending-csrf",
+  };
+  const SESSION = SessionId.parse("0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d10");
+
+  // The registration the sign-in owes runs on the sign-in surface with the
+  // pending cookie's CSRF token; the answer naming the session ends the
+  // pending sign-in. Bug prevented: the registration sent to the account API
+  // with a bearer token the pending sign-in does not have.
+  it("registers on the sign-in surface and ends the sign-in it completed", async () => {
+    holdPendingSignIn(PENDING);
+    call("signIn", "webAuthnRegistrationStart").mockResolvedValueOnce({
+      response: { options: new Uint8Array() },
+    });
+    await webAuthnRegistrationStart(undefined, "sign-in");
+    expect(metaOf("webAuthnRegistrationStart")).toMatchObject({
+      "x-csrf-token": "pending-csrf",
+    });
+    expect(call("account", "webAuthnRegistrationStart")).not.toHaveBeenCalled();
+
+    call("signIn", "webAuthnRegistrationFinish").mockResolvedValueOnce({
+      response: { sessionId: SESSION.toWire(), expiresIn: 60n },
+    });
+    const session = await finishSignInPasskeyRegistration(new Uint8Array([1]));
+    expect(session.equals(SESSION)).toBe(true);
+    expect(metaOf("webAuthnRegistrationFinish")).toMatchObject({
+      "x-csrf-token": "pending-csrf",
+    });
+    expect(pendingSignIn()).toBeNull();
+  });
+
+  // A registration answered with the assertion still owed keeps the pending
+  // sign-in; its assertion completes it with the same CSRF token and ends it.
+  it("keeps the sign-in until the assertion completes it", async () => {
+    holdPendingSignIn(PENDING);
+    call("signIn", "webAuthnRegistrationFinish").mockRejectedValueOnce(
+      new Error("STEP_UP_REQUIRED"),
+    );
+    await expect(
+      finishSignInPasskeyRegistration(new Uint8Array([1])),
+    ).rejects.toThrow();
+    expect(pendingSignIn()).not.toBeNull();
+
+    call("signIn", "completeStepUp").mockResolvedValueOnce({ response: {} });
+    await completeStepUp(
+      StepUpMethod.WEBAUTHN,
+      undefined,
+      { webauthnAssertion: new Uint8Array([2]) },
+      "pending",
+    );
+    expect(metaOf("completeStepUp")).toMatchObject({
+      "x-csrf-token": "pending-csrf",
+    });
+    expect(pendingSignIn()).toBeNull();
   });
 });
 

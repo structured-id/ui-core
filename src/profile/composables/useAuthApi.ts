@@ -340,14 +340,43 @@ export async function webAuthnAuthenticationFinish(
   };
 }
 
+/**
+ * Start registering a passkey: for the signed-in user from the account
+ * pages, or for the pending sign-in whose policy requires the account to
+ * hold one.
+ */
 export async function webAuthnRegistrationStart(
   label?: string,
+  by: Enrolling = "account",
 ): Promise<WebAuthnRegistrationStartResponse> {
-  const { response } = await account().webAuthnRegistrationStart(
+  const { client: enroller, meta } = enrollmentClient(by);
+  const { response } = await enroller.webAuthnRegistrationStart(
     { label },
-    { meta: authMeta() },
+    { meta },
   );
   return response;
+}
+
+/**
+ * Finish the passkey registration the pending sign-in owes. When nothing is
+ * owed after it, the answer names the session (its cookie arrives with the
+ * answer) and the pending sign-in ends. When the new passkey raised what the
+ * sign-in must prove, the issuer refuses with STEP_UP_REQUIRED and the same
+ * pending sign-in continues with an assertion of that passkey
+ * ({@link requestStepUp} and {@link completeStepUp} with `"pending"`). A
+ * repeat after a lost answer registers nothing more and answers the same.
+ */
+export async function finishSignInPasskeyRegistration(
+  credential: Uint8Array,
+  label?: string,
+): Promise<SessionId> {
+  const { response } = await client().webAuthnRegistrationFinish(
+    { credential, label },
+    { meta: signInMeta() },
+  );
+  const sessionId = required(SessionId, response.sessionId);
+  endPendingSignIn();
+  return sessionId;
 }
 
 export type PasskeyRegistrationResult = WithId<
@@ -760,14 +789,22 @@ export type StepUpChallengeResult = WithId<
 >;
 
 /**
- * Who steps up: the session the bearer token holds, or the sign-in page's
+ * Who steps up: the session the bearer token holds, the sign-in page's
  * session, named by its cookie with the CSRF token of the step-up the issuer
- * offered it.
+ * offered it, or this tab's pending sign-in, completed by an assertion of
+ * the passkey its policy required it to register.
  */
-export type SteppingUp = "token" | "sign-in";
+export type SteppingUp = "token" | "sign-in" | "pending";
 
 function stepUpMeta(by: SteppingUp): Record<string, string> {
-  return by === "sign-in" ? signInStepUpMeta() : authMeta();
+  switch (by) {
+    case "sign-in":
+      return signInStepUpMeta();
+    case "pending":
+      return signInMeta();
+    case "token":
+      return authMeta();
+  }
 }
 
 /** Request a step-up challenge for the session `by` names. */
@@ -820,6 +857,7 @@ export async function completeStepUp(
     { meta: stepUpMeta(by) },
   );
   if (by === "sign-in") endSignInStepUp();
+  if (by === "pending") endPendingSignIn();
   return response;
 }
 
