@@ -78,6 +78,7 @@ function mountPage() {
         QCardSection: passthrough,
         QForm: { template: "<form><slot /></form>" },
         QInput: true,
+        QCheckbox: true,
         QBtn: true,
       },
     },
@@ -225,6 +226,54 @@ describe("MfaPage", () => {
       "pending",
     );
     expect(api.onLoginSuccess).toHaveBeenCalledOnce();
+  });
+
+  // A finish whose answer did not arrive is repeated with the passkey the
+  // authenticator already created; only an answer from the issuer ends that
+  // attempt. Bug prevented: a transient failure made the user create a
+  // second passkey, leaving an unused one in the authenticator.
+  it("repeats a lost finish with the passkey already created", async () => {
+    api.pending = { secondFactors: [], enrollableFactors: [2] };
+    api.webAuthnRegistrationStart.mockResolvedValue({ options: "opts" });
+    api.createPasskey.mockResolvedValue("created");
+    api.finishSignInPasskeyRegistration
+      .mockRejectedValueOnce(new Error("network error"))
+      .mockResolvedValueOnce("s");
+    const w = mountPage();
+
+    await w.find("[data-test=passkey-action]").trigger("click");
+    await flushPromises();
+    expect(api.onLoginSuccess).not.toHaveBeenCalled();
+
+    await w.find("[data-test=passkey-action]").trigger("click");
+    await flushPromises();
+
+    expect(api.webAuthnRegistrationStart).toHaveBeenCalledOnce();
+    expect(api.createPasskey).toHaveBeenCalledOnce();
+    expect(api.finishSignInPasskeyRegistration).toHaveBeenCalledTimes(2);
+    expect(api.finishSignInPasskeyRegistration).toHaveBeenLastCalledWith(
+      "created",
+    );
+    expect(api.onLoginSuccess).toHaveBeenCalledWith({ sessionId: "s" });
+  });
+
+  // A refusal is the issuer's answer: the next attempt starts over.
+  it("starts over after the issuer refused the finish", async () => {
+    api.pending = { secondFactors: [], enrollableFactors: [2] };
+    api.webAuthnRegistrationStart.mockResolvedValue({ options: "opts" });
+    api.createPasskey.mockResolvedValue("created");
+    api.finishSignInPasskeyRegistration
+      .mockRejectedValueOnce(new Refused(ErrorReason.INVALID_STATE))
+      .mockResolvedValueOnce("s");
+    const w = mountPage();
+
+    await w.find("[data-test=passkey-action]").trigger("click");
+    await flushPromises();
+    await w.find("[data-test=passkey-action]").trigger("click");
+    await flushPromises();
+
+    expect(api.webAuthnRegistrationStart).toHaveBeenCalledTimes(2);
+    expect(api.createPasskey).toHaveBeenCalledTimes(2);
   });
 
   // A verified code that leaves only the registration goes on to it rather

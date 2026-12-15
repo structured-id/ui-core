@@ -186,6 +186,11 @@ const passkeyOwed = ref(
 );
 /** The passkey is registered and the sign-in completes with its assertion. */
 const assertionOwed = ref(false);
+/**
+ * The passkey the authenticator created, until the issuer answers its
+ * finish: a finish without an answer is repeated with it.
+ */
+let created: Uint8Array | null = null;
 
 /** The account has no factor yet and may enroll an authenticator first. */
 const enrolling = ref(
@@ -235,12 +240,20 @@ async function registerPasskey() {
   busy.value = true;
   error.value = null;
   try {
-    const started = await webAuthnRegistrationStart(undefined, "sign-in");
-    const credential = await createPasskey(started.options);
-    const sessionId = await finishSignInPasskeyRegistration(credential);
+    if (!created) {
+      const started = await webAuthnRegistrationStart(undefined, "sign-in");
+      created = await createPasskey(started.options);
+    }
+    const sessionId = await finishSignInPasskeyRegistration(created);
+    created = null;
     await onLoginSuccess({ sessionId });
   } catch (e) {
-    if (rpcRefusal(e)?.reasonCode === ErrorReason.STEP_UP_REQUIRED) {
+    const refusal = rpcRefusal(e);
+    // The issuer answered: this attempt is over. Without an answer the
+    // finish may not have arrived, or its answer was lost: the same passkey
+    // is sent again, which the issuer registers once.
+    if (refusal) created = null;
+    if (refusal?.reasonCode === ErrorReason.STEP_UP_REQUIRED) {
       assertionOwed.value = true;
     } else {
       error.value = passkeyFailure(e, "The passkey could not be added");
