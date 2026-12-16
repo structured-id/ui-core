@@ -34,6 +34,10 @@ const page = vi.hoisted(() => ({
   readContext: vi.fn(),
   contextRd: [] as unknown[],
   replace: vi.fn(),
+  // The page's CAPTCHA options, and those its sign-ins were given.
+  captcha: { solveWidget: vi.fn() },
+  passkeyCaptcha: undefined as unknown,
+  login: vi.fn(),
 }));
 
 const CONFIRMED = { clientName: "Notes", local: true, federation: true };
@@ -59,8 +63,13 @@ vi.mock("../../index", () => ({
     template: "<section data-test='pending'><slot name='footer' /></section>",
   },
   useLoginSuccess: () => ({ onLoginSuccess: page.onLoginSuccess }),
-  usePasskeySignIn: (options: { onSuccess: (r: unknown) => unknown }) => {
+  useCaptchaWidget: () => ({ captchaBox: ref(null), captcha: page.captcha }),
+  usePasskeySignIn: (options: {
+    onSuccess: (r: unknown) => unknown;
+    captcha?: unknown;
+  }) => {
     page.onPasskeySuccess = options.onSuccess;
+    page.passkeyCaptcha = options.captcha;
     return {
       signInWithPasskey: page.signInWithPasskey,
       loading: ref(false),
@@ -111,7 +120,7 @@ vi.mock("../../index", () => ({
 
 vi.mock("../config", () => ({
   useAccountAuth: () => ({
-    login: vi.fn(),
+    login: page.login,
     prewarm: vi.fn().mockResolvedValue(undefined),
   }),
 }));
@@ -298,6 +307,27 @@ describe("what the sign-in page offers", () => {
     expect(form.props("registerUrl")).toBeUndefined();
     expect(form.props("passwordSignIn")).toBe(true);
     expect(w.find('[data-test="forgot-password"]').exists()).toBe(false);
+  });
+
+  // What is tested: the password and passkey sign-ins both pass a CAPTCHA
+  // the issuer asks for with the page's own widget, shown in its container.
+  // Bug prevented: an installation configured for hCaptcha or Turnstile
+  // whose sign-in page had no widget to solve, so no sign-in went through.
+  it("gives both sign-ins the page's CAPTCHA widget", async () => {
+    const w = await shown();
+    expect(w.find('[data-test="captcha"]').exists()).toBe(true);
+    expect(page.passkeyCaptcha).toBe(page.captcha);
+
+    const loginFn = w
+      .findComponent({ name: "SidLoginForm" })
+      .props("loginFn") as (i: string, p: string) => unknown;
+    await loginFn("alice", "pw");
+    expect(page.login).toHaveBeenCalledWith(
+      "alice",
+      "pw",
+      undefined,
+      page.captcha,
+    );
   });
 
   // What is tested: each link follows its own setting and keeps the waiting

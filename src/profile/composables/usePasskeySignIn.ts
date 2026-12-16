@@ -53,7 +53,12 @@ export interface PasskeySignInOptions {
   /** Continues the sign-in: the page's ordinary success handler. */
   onSuccess: (result: PasskeySignIn) => void | Promise<void>;
   /** The ceremony; {@link passkeyCeremony} by default. */
-  ceremony?: (login?: string | null) => Promise<PasskeySignIn>;
+  ceremony?: (
+    login?: string | null,
+    captcha?: CaptchaOptions,
+  ) => Promise<PasskeySignIn>;
+  /** How the page passes a CAPTCHA the issuer asks for. */
+  captcha?: CaptchaOptions;
 }
 
 /** Passkey sign-in for a page: `loading` while it runs, then `onSuccess`. */
@@ -67,7 +72,7 @@ export function usePasskeySignIn(options: PasskeySignInOptions) {
     error.value = null;
     try {
       await options.onSuccess(
-        await (options.ceremony ?? passkeyCeremony)(login),
+        await (options.ceremony ?? passkeyCeremony)(login, options.captcha),
       );
     } catch (e) {
       // A refusal by its reason; the server's message is never shown.

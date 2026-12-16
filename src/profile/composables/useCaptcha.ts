@@ -8,8 +8,10 @@ import {
   CaptchaKind,
   type CaptchaChallenge,
 } from "@structured-id/proto/sid/v1/common/errors";
+import { ref } from "vue";
 import { rpcRefusal } from "../../utils/rpcRefusal";
 import { solveSidPow } from "../../utils/captchaPow";
+import { solveCaptchaWidget } from "../../utils/captchaWidget";
 import { holdCaptchaPass } from "../captchaPass";
 import { verifyCaptcha } from "./useAuthApi";
 
@@ -48,6 +50,26 @@ export async function passCaptcha(
   }
   const answer = await verifyCaptcha(challenge.challengeId, token);
   holdCaptchaPass(answer.bypassToken);
+}
+
+/**
+ * A sign-in page's CAPTCHA: `captchaBox` is the element the page shows a
+ * third-party widget in, and `captcha` the options its sign-ins pass, which
+ * draw the widget there.
+ */
+export function useCaptchaWidget() {
+  const captchaBox = ref<HTMLElement | null>(null);
+  const captcha: CaptchaOptions = {
+    solveWidget: (challenge) => {
+      if (!captchaBox.value) {
+        throw new Error(
+          "This page cannot show the CAPTCHA the issuer asks for",
+        );
+      }
+      return solveCaptchaWidget(captchaBox.value, challenge);
+    },
+  };
+  return { captchaBox, captcha };
 }
 
 /**
