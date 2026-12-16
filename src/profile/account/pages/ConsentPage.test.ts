@@ -446,6 +446,53 @@ describe("ConsentPage", () => {
     expect(action(w, "Allow").exists()).toBe(true);
   });
 
+  // Regression: a decision refused because the profile changed after the
+  // review was read kept the old review and its choices, so every next
+  // decision was sent for the old revision and refused again, or decided on
+  // values the user no longer saw. The review is read anew: current values,
+  // its revision, and no choice carried from the old one.
+  it("reads the review anew when the decision was not recorded", async () => {
+    const changed = {
+      ...REVIEW,
+      revision: 4n,
+      claims: [EMAIL, { ...PHONE, value: "+15550199" }],
+    };
+    api.getConsent.mockResolvedValueOnce(REVIEW).mockResolvedValueOnce(changed);
+    api.submitConsent
+      .mockRejectedValueOnce(new Error("ABORTED"))
+      .mockResolvedValueOnce({
+        step: 2,
+        continuationUri: "https://sid.example.com/oauth2/authorize?op=y",
+      });
+    api.getFlowState.mockResolvedValue({ step: 1 });
+    const w = mountPage();
+    await flushPromises();
+    await choose(w, 1, "Share once");
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+
+    expect(api.getConsent).toHaveBeenCalledTimes(2);
+    expect(w.text()).toContain("+15550199");
+    expect(w.find('[data-test="consent-error"]').text()).toContain(
+      "not recorded",
+    );
+    // The changed phone number's sharing is asked again.
+    expect(action(w, "Allow").attributes("disabled")).toBeDefined();
+
+    await choose(w, 1, "Don't share");
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+
+    expect(api.submitConsent).toHaveBeenLastCalledWith(
+      changed,
+      DECISION.APPROVE,
+      [
+        { name: "email", sharing: SHARING.SUBSCRIBED },
+        { name: "phone_number", sharing: SHARING.NONE },
+      ],
+    );
+  });
+
   // Neither the decision's answer nor the operation's state arrived: whether
   // the choice was saved is not known. The page says exactly that, offers no
   // second decision, and checks again when asked; a choice that was saved

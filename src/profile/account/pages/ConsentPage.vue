@@ -333,6 +333,11 @@ async function decide(decision: ConsentDecision) {
       unconfirmed.value = true;
       return;
     }
+    // Still awaiting a decision: this one was not recorded, perhaps for a
+    // review the profile has changed since. The review is read anew, so the
+    // next decision is made on the current values and revision, with no
+    // choice carried from the old one.
+    await load();
     error.value = refusalMessage(e, "The decision was not recorded");
   } finally {
     deciding.value = null;
