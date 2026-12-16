@@ -8,9 +8,42 @@ import {
   WrongCurrentPasswordError,
 } from "./useAuth";
 import { SignInRefusedError } from "../../utils/rpcRefusal";
+import { RpcError } from "@protobuf-ts/runtime-rpc";
+import { base64encode } from "@protobuf-ts/runtime";
+import { Any } from "@structured-id/proto/google/protobuf/any";
+import { Status } from "@structured-id/proto/google/rpc/status";
+import { ErrorInfo } from "@structured-id/proto/google/rpc/error_details";
+import {
+  CaptchaChallenge,
+  CaptchaKind,
+} from "@structured-id/proto/sid/v1/common/errors";
+import { spendCaptchaPass } from "../captchaPass";
+
+/** A sign-in refused with CAPTCHA_REQUIRED and `challenge`. */
+function captchaRequired(challenge: CaptchaChallenge): RpcError {
+  const status = Status.create({
+    code: 9,
+    message: "captcha",
+    details: [
+      Any.pack(
+        ErrorInfo.create({
+          domain: "structured.id",
+          reason: "CAPTCHA_REQUIRED",
+          metadata: {},
+        }),
+        ErrorInfo,
+      ),
+      Any.pack(challenge, CaptchaChallenge),
+    ],
+  });
+  return new RpcError("captcha", "FAILED_PRECONDITION", {
+    "grpc-status-details-bin": base64encode(Status.toBinary(status)),
+  });
+}
 
 // Mock the gRPC wrappers
 vi.mock("./useAuthApi", () => ({
+  verifyCaptcha: vi.fn(),
   completePasswordReset: vi.fn(),
   evaluatePasswordHistory: vi.fn(),
   executePasswordReset: vi.fn(),
@@ -34,6 +67,7 @@ import {
   passwordChangeChallenge,
   passwordChangeExecute,
   passwordChangeFinish,
+  verifyCaptcha,
   type PasswordHistoryContext,
 } from "./useAuthApi";
 
@@ -776,6 +810,50 @@ describe("createAuth login", () => {
     const { login } = createAuth(loader);
     const result = await login("alice@test.com", "pw");
     expect(result.pending).toEqual(pending);
+  });
+
+  // Regression: a password sign-in asked for a CAPTCHA was refused for
+  // good; no page solved it. The proof of work is solved and the whole
+  // sign-in is made again, a new login since the first one's state is spent,
+  // with the pass going out on its finish.
+  it("passes a CAPTCHA the issuer asks for and signs in again", async () => {
+    api.loginFinish
+      .mockRejectedValueOnce(
+        captchaRequired(
+          CaptchaChallenge.create({
+            challengeId: "aa:1:1:sig",
+            kind: CaptchaKind.SID_POW,
+            difficulty: 1,
+          }),
+        ),
+      )
+      .mockImplementationOnce(async () => {
+        passes.push(spendCaptchaPass());
+        return {
+          sessionId: SESSION,
+          expiresIn: BigInt(3600),
+          secondFactors: [],
+          enrollableFactors: [],
+          pending: null,
+        };
+      });
+    vi.mocked(verifyCaptcha).mockResolvedValue({
+      verified: true,
+      bypassToken: "pass-1",
+    });
+    const passes: Record<string, string>[] = [];
+
+    const { login } = createAuth(loader);
+    const result = await login("alice@test.com", "pw");
+
+    expect(result.sessionId).toBe(SESSION);
+    expect(api.loginStart).toHaveBeenCalledTimes(2);
+    expect(api.loginFinish).toHaveBeenCalledTimes(2);
+    expect(verifyCaptcha).toHaveBeenCalledWith(
+      "aa:1:1:sig",
+      expect.any(String),
+    );
+    expect(passes).toEqual([{ "captcha-pass": "pass-1" }]);
   });
 
   // A wrong password showed the client's own "invalid login" to the user; it

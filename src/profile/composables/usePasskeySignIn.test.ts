@@ -12,6 +12,7 @@ const SESSION = SessionId.parse("0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d20");
 vi.mock("./useAuthApi", () => ({
   webAuthnAuthenticationStart: vi.fn(),
   webAuthnAuthenticationFinish: vi.fn(),
+  verifyCaptcha: vi.fn(),
 }));
 
 // The browser's ceremony is stubbed; the refusals and their texts stay real.
@@ -23,10 +24,44 @@ vi.mock("../../index", async (importOriginal) => ({
 
 import { PasskeyError, REFUSAL_TEXTS } from "../../index";
 import {
+  verifyCaptcha,
   webAuthnAuthenticationFinish,
   webAuthnAuthenticationStart,
 } from "./useAuthApi";
 import { usePasskeySignIn } from "./usePasskeySignIn";
+import {
+  CaptchaChallenge,
+  CaptchaKind,
+} from "@structured-id/proto/sid/v1/common/errors";
+
+/** A finish refused with CAPTCHA_REQUIRED and a 1-bit proof of work. */
+function captchaRequired(): RpcError {
+  const status = Status.create({
+    code: 9,
+    message: "captcha",
+    details: [
+      Any.pack(
+        ErrorInfo.create({
+          domain: "structured.id",
+          reason: "CAPTCHA_REQUIRED",
+          metadata: {},
+        }),
+        ErrorInfo,
+      ),
+      Any.pack(
+        CaptchaChallenge.create({
+          challengeId: "aa:1:1:sig",
+          kind: CaptchaKind.SID_POW,
+          difficulty: 1,
+        }),
+        CaptchaChallenge,
+      ),
+    ],
+  });
+  return new RpcError("captcha", "FAILED_PRECONDITION", {
+    "grpc-status-details-bin": base64encode(Status.toBinary(status)),
+  });
+}
 
 const encode = (value: unknown) =>
   new TextEncoder().encode(JSON.stringify(value));
@@ -147,6 +182,34 @@ describe("usePasskeySignIn", () => {
     expect(getPasskey).not.toHaveBeenCalled();
     expect(onSuccess).not.toHaveBeenCalled();
     expect(error.value).toBe(REFUSAL_TEXTS[ErrorReason.AUTHENTICATION_FAILED]);
+  });
+
+  // What is tested: a passkey sign-in the issuer asks to solve a CAPTCHA
+  // first passes it and runs the ceremony again, its first challenge spent.
+  // Bug prevented: a sign-in asked for a CAPTCHA that could never go on.
+  it("passes a CAPTCHA the issuer asks for and signs in again", async () => {
+    const assertion = encode({ id: "cred", clientExtensionResults: {} });
+    served(assertion);
+    vi.mocked(webAuthnAuthenticationFinish).mockRejectedValueOnce(
+      captchaRequired(),
+    );
+    vi.mocked(verifyCaptcha).mockResolvedValue({
+      verified: true,
+      bypassToken: "pass-1",
+    } as never);
+    const onSuccess = vi.fn();
+
+    const { signInWithPasskey, error } = usePasskeySignIn({ onSuccess });
+    await signInWithPasskey();
+
+    expect(webAuthnAuthenticationStart).toHaveBeenCalledTimes(2);
+    expect(webAuthnAuthenticationFinish).toHaveBeenCalledTimes(2);
+    expect(verifyCaptcha).toHaveBeenCalledWith(
+      "aa:1:1:sig",
+      expect.any(String),
+    );
+    expect(onSuccess).toHaveBeenCalledOnce();
+    expect(error.value).toBeNull();
   });
 
   // What is tested: a cancelled prompt is reported and nothing is finished.

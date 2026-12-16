@@ -102,6 +102,9 @@ export {
   type RpcRefusal,
 } from "./utils/rpcRefusal";
 
+// A CAPTCHA the issuer asks a sign-in to pass: the widget a page shows.
+export { solveCaptchaWidget } from "./utils/captchaWidget";
+
 // For an application's router: a page opened before a deployment loads the
 // target afresh when its route chunk is gone.
 export { isStaleChunk, reloadOnStaleChunk } from "./utils/staleChunk";

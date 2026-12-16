@@ -91,6 +91,15 @@ import {
   type PendingSignIn,
 } from "../pendingSignIn";
 import { rpcRefusal } from "../../utils/rpcRefusal";
+import { spendCaptchaPass } from "../captchaPass";
+
+/**
+ * Metadata of a call completing a sign-in: the caller's, and the pass of a
+ * CAPTCHA this sign-in was asked for, if one was solved.
+ */
+function completionMeta(): Record<string, string> {
+  return { ...authMeta(), ...spendCaptchaPass() };
+}
 import {
   endSignInStepUp,
   signInStepUpMeta,
@@ -261,7 +270,7 @@ export async function verifyOtp(
 ): Promise<VerifyOtpResult> {
   const { response } = await client().verifyOtp(
     { code, otpSessionId: otpSessionId.toWire() },
-    { meta: authMeta() },
+    { meta: completionMeta() },
   );
   return { ...response, sessionId: optional(SessionId, response.sessionId) };
 }
@@ -342,7 +351,7 @@ export async function webAuthnAuthenticationFinish(
 ): Promise<PasskeySignInResult> {
   const { response } = await client().webAuthnAuthenticationFinish(
     { credential },
-    { meta: authMeta() },
+    { meta: completionMeta() },
   );
   return {
     ...response,
@@ -631,7 +640,7 @@ export async function verifyMagicLink(
 ): Promise<MagicLinkSignInResult> {
   const { response } = await client().verifyMagicLink(
     { magicLinkId: magicLinkId.toWire(), token },
-    { meta: authMeta() },
+    { meta: completionMeta() },
   );
   return { ...response, sessionId: required(SessionId, response.sessionId) };
 }
@@ -1196,11 +1205,14 @@ export async function opaqueLoginFinish(
   credentialFinalization: Uint8Array,
   loginId: OpaqueLoginId,
 ): Promise<LoginFinishResult> {
-  const { response } = await client().opaqueLoginFinish({
-    principal,
-    credentialFinalization,
-    loginId: loginId.toWire(),
-  });
+  const { response } = await client().opaqueLoginFinish(
+    {
+      principal,
+      credentialFinalization,
+      loginId: loginId.toWire(),
+    },
+    { meta: spendCaptchaPass() },
+  );
   return {
     ...response,
     sessionId: required(SessionId, response.sessionId),

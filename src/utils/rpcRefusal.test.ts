@@ -8,7 +8,11 @@ import {
   ErrorInfo,
   LocalizedMessage,
 } from "@structured-id/proto/google/rpc/error_details";
-import { ErrorReason } from "@structured-id/proto/sid/v1/common/errors";
+import {
+  CaptchaChallenge,
+  CaptchaKind,
+  ErrorReason,
+} from "@structured-id/proto/sid/v1/common/errors";
 import {
   MFA_CONTINUATION_TEXTS,
   REFUSAL_TEXTS,
@@ -47,6 +51,38 @@ describe("rpcRefusal", () => {
       reason: "PASSWORD_REUSED",
     });
     expect(rpcReason(refused([info]))).toBe("PASSWORD_REUSED");
+  });
+
+  // A sign-in asked for a CAPTCHA carries the challenge as its own detail;
+  // the page solves that challenge. Without it the refusal named a
+  // challenge no page could read, so the sign-in could never go through.
+  it("reads the CAPTCHA challenge a refusal carries", () => {
+    const asked = Any.pack(
+      ErrorInfo.create({
+        reason: "CAPTCHA_REQUIRED",
+        domain: "structured.id",
+        metadata: {},
+      }),
+      ErrorInfo,
+    );
+    const challenge = Any.pack(
+      CaptchaChallenge.create({
+        challengeId: "prefix:18:1:sig",
+        kind: CaptchaKind.SID_POW,
+        siteKey: "",
+        difficulty: 18,
+      }),
+      CaptchaChallenge,
+    );
+    expect(rpcRefusal(refused([asked, challenge]))).toMatchObject({
+      reasonCode: ErrorReason.CAPTCHA_REQUIRED,
+      captcha: {
+        challengeId: "prefix:18:1:sig",
+        kind: CaptchaKind.SID_POW,
+        difficulty: 18,
+      },
+    });
+    expect(rpcRefusal(refused([info]))?.captcha).toBeNull();
   });
 
   // A reason is defined only within its domain: the same name from another

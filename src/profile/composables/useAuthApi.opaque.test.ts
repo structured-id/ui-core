@@ -108,11 +108,15 @@ describe("OPAQUE gRPC wrappers", () => {
         LOGIN,
       );
 
-      expect(mockOpaqueLoginFinish).toHaveBeenCalledWith({
-        principal: "alice@test.com",
-        credentialFinalization: new Uint8Array([7, 8, 9]),
-        loginId: { value: LOGIN.toBytes() },
-      });
+      // Without a solved CAPTCHA the finish carries no pass.
+      expect(mockOpaqueLoginFinish).toHaveBeenCalledWith(
+        {
+          principal: "alice@test.com",
+          credentialFinalization: new Uint8Array([7, 8, 9]),
+          loginId: { value: LOGIN.toBytes() },
+        },
+        { meta: {} },
+      );
       expect(result.sessionId.equals(SESSION)).toBe(true);
       expect(result.expiresIn).toBe(BigInt(3600));
       expect(result.pending).toBeNull();
