@@ -10,14 +10,12 @@
     <q-card v-else-if="passkeyOwed" flat bordered data-test="passkey-owed">
       <q-card-section>
         <div class="text-h6">
-          {{
-            assertionOwed ? "Sign in with your new passkey" : "Add a passkey"
-          }}
+          {{ assertionOwed ? "Sign in with your passkey" : "Add a passkey" }}
         </div>
         <div class="text-body2 text-grey-7">
           {{
             assertionOwed
-              ? "The passkey is added. Use it once to finish signing in."
+              ? "Use your passkey to finish signing in."
               : "This account must have a passkey to sign in. Create one on this device or a security key."
           }}
         </div>
@@ -176,16 +174,26 @@ const methods = computed<MfaMethod[]>(() =>
 );
 
 /**
- * The sign-in's policy requires a passkey the account does not hold yet:
- * named by the first factor's answer, or by a verified second factor's.
+ * The sign-in completes with a passkey assertion: the pending record names
+ * the passkey as its step (registered earlier in this sign-in, or the
+ * account's), and no code on this page completes it instead.
+ */
+const assertionOwed = ref(
+  !!pending &&
+    pending.secondFactors.includes(StepUpMethod.WEBAUTHN) &&
+    methods.value.length === 0,
+);
+/**
+ * The sign-in owes a passkey step: the registration its policy requires of
+ * an account without one, or that passkey's assertion. The pending record
+ * names it, so a reload resumes the same step.
  */
 const passkeyOwed = ref(
-  !!pending &&
-    pending.secondFactors.length === 0 &&
-    pending.enrollableFactors.includes(StepUpMethod.WEBAUTHN),
+  assertionOwed.value ||
+    (!!pending &&
+      pending.secondFactors.length === 0 &&
+      pending.enrollableFactors.includes(StepUpMethod.WEBAUTHN)),
 );
-/** The passkey is registered and the sign-in completes with its assertion. */
-const assertionOwed = ref(false);
 /**
  * The passkey the authenticator created, until the issuer answers its
  * finish: a finish without an answer is repeated with it.

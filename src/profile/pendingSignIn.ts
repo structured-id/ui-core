@@ -117,6 +117,22 @@ export function holdPendingSignIn(
   };
 }
 
+/**
+ * Record the step the pending sign-in still owes after the issuer accepted
+ * one of its steps without delivering the session: the same sign-in, with
+ * the same token, now completes with `remaining`. Nothing to record when no
+ * sign-in is pending.
+ */
+export function holdRemainingStep(remaining: PendingSignIn): void {
+  const kept = current();
+  if (!kept) return;
+  keep({
+    csrf: kept.csrf,
+    secondFactors: [...remaining.secondFactors],
+    enrollableFactors: [...remaining.enrollableFactors],
+  });
+}
+
 /** The sign-in this tab is completing, if any. */
 export function pendingSignIn(): PendingSignIn | null {
   const kept = current();

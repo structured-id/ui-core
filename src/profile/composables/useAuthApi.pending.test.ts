@@ -1,14 +1,40 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RpcError } from "@protobuf-ts/runtime-rpc";
+import { base64encode } from "@protobuf-ts/runtime";
 import { OpaqueLoginId, SessionId } from "@structured-id/ids";
+import { Any } from "@structured-id/proto/google/protobuf/any";
+import { Status } from "@structured-id/proto/google/rpc/status";
+import { ErrorInfo } from "@structured-id/proto/google/rpc/error_details";
 import {
   StepUpMethod,
+  finishSignInPasskeyRegistration,
   opaqueLoginFinish,
   startTotpEnrollment,
   verifyRecoveryCode,
   verifyTotp,
 } from "./useAuthApi";
-import { endPendingSignIn, pendingSignIn } from "../pendingSignIn";
+import {
+  endPendingSignIn,
+  pendingSignIn,
+  pendingSignInMeta,
+} from "../pendingSignIn";
+
+/** A call refused with SID's `reason`, as the gRPC-Web transport raises it. */
+function refused(reason: string): RpcError {
+  const status = Status.create({
+    code: 9,
+    message: reason,
+    details: [
+      Any.pack(
+        ErrorInfo.create({ domain: "structured.id", reason, metadata: {} }),
+        ErrorInfo,
+      ),
+    ],
+  });
+  return new RpcError(reason, "FAILED_PRECONDITION", {
+    "grpc-status-details-bin": base64encode(Status.toBinary(status)),
+  });
+}
 
 // The AuthService methods by client method name, separately for the sign-in
 // surface and the account API.
@@ -109,6 +135,66 @@ describe("a browser sign-in owing its second factor", () => {
     expect(pendingSignIn()).not.toBeNull();
     expect(metaOf("signIn", "verifyRecoveryCode")).toEqual({
       "x-csrf-token": "csrf-1",
+    });
+  });
+
+  // Regression: a verified code that left only the passkey registration was
+  // remembered by the page alone, so a reload asked again for the factor
+  // already spent. The record now names the step that remains.
+  it("records the passkey registration a verified code leaves", async () => {
+    await signInOwingTotp();
+    call("signIn", "verifyTotp").mockResolvedValueOnce({
+      response: { verified: true, enrollableFactors: [StepUpMethod.WEBAUTHN] },
+    });
+
+    await verifyTotp("123456");
+
+    expect(pendingSignIn()).toEqual({
+      secondFactors: [],
+      enrollableFactors: [StepUpMethod.WEBAUTHN],
+    });
+    expect(pendingSignInMeta()).toEqual({ "x-csrf-token": "csrf-1" });
+  });
+
+  // Regression: a registered passkey whose assertion the issuer asked for
+  // was remembered by the page alone, so a reload offered to register
+  // another one. The record now names the assertion that remains.
+  it("records the assertion a registered passkey leaves", async () => {
+    await signInOwingTotp();
+    call("signIn", "webAuthnRegistrationFinish").mockRejectedValueOnce(
+      refused("STEP_UP_REQUIRED"),
+    );
+
+    await expect(
+      finishSignInPasskeyRegistration(new Uint8Array([1])),
+    ).rejects.toThrow();
+
+    expect(pendingSignIn()).toEqual({
+      secondFactors: [StepUpMethod.WEBAUTHN],
+      enrollableFactors: [],
+    });
+    expect(pendingSignInMeta()).toEqual({ "x-csrf-token": "csrf-1" });
+  });
+
+  // A finish whose outcome is unknown changes nothing: the same finish is
+  // repeated against the same step.
+  it("keeps the owed registration when the finish's outcome is unknown", async () => {
+    await signInOwingTotp();
+    call("signIn", "verifyTotp").mockResolvedValueOnce({
+      response: { verified: true, enrollableFactors: [StepUpMethod.WEBAUTHN] },
+    });
+    await verifyTotp("123456");
+    call("signIn", "webAuthnRegistrationFinish").mockRejectedValueOnce(
+      new RpcError("lost", "UNAVAILABLE"),
+    );
+
+    await expect(
+      finishSignInPasskeyRegistration(new Uint8Array([1])),
+    ).rejects.toThrow();
+
+    expect(pendingSignIn()).toEqual({
+      secondFactors: [],
+      enrollableFactors: [StepUpMethod.WEBAUTHN],
     });
   });
 
