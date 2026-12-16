@@ -528,6 +528,34 @@ describe("ConsentPage", () => {
     );
   });
 
+  // Regression: checking again cleared the notice before the review was read
+  // anew, so the old review and its choices could be decided on meanwhile.
+  // Nothing can be decided until the new review is shown.
+  it("offers no decision while the review is read anew", async () => {
+    api.getConsent.mockResolvedValueOnce({ ...REVIEW, claims: [EMAIL] });
+    api.submitConsent.mockRejectedValue(new Error("UNAVAILABLE"));
+    api.getFlowState.mockRejectedValueOnce(new Error("UNAVAILABLE"));
+    const w = mountPage();
+    await flushPromises();
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+
+    let deliver!: (review: unknown) => void;
+    api.getConsent.mockReturnValueOnce(
+      new Promise((resolve) => (deliver = resolve)),
+    );
+    api.getFlowState.mockResolvedValue({ step: 1 });
+    await action(w, "Check again").trigger("click");
+    await flushPromises();
+
+    expect(action(w, "Allow").attributes("disabled")).toBeDefined();
+    expect(action(w, "Deny").attributes("disabled")).toBeDefined();
+
+    deliver({ ...REVIEW, revision: 4n, claims: [EMAIL] });
+    await flushPromises();
+    expect(action(w, "Allow").attributes("disabled")).toBeUndefined();
+  });
+
   // Checking again finds the operation still awaiting a decision: nothing
   // was saved, and the review is read anew to decide.
   it("returns to the review when checking again finds nothing saved", async () => {

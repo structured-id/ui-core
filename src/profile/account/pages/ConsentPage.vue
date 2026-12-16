@@ -349,9 +349,10 @@ async function checkAgain() {
   checking.value = true;
   try {
     if (await decided()) return;
-    // Nothing was saved: the review is read anew to decide.
-    unconfirmed.value = false;
+    // Nothing was saved: the review is read anew to decide. The notice stays
+    // until it is, so nothing is decided on the old review meanwhile.
     await load();
+    unconfirmed.value = false;
   } catch {
     // Still not known; the notice stays.
   } finally {
