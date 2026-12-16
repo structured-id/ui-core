@@ -12,7 +12,10 @@ import {
   ErrorInfo,
   LocalizedMessage,
 } from "@structured-id/proto/google/rpc/error_details";
-import { ErrorReason } from "@structured-id/proto/sid/v1/common/errors";
+import {
+  CaptchaChallenge,
+  ErrorReason,
+} from "@structured-id/proto/sid/v1/common/errors";
 // The transport hands the status message over as the wire carries it,
 // percent-encoded; a message already decoded by the transport's
 // interceptor decodes to itself.
@@ -35,6 +38,8 @@ export interface RpcRefusal {
   localized: string | null;
   /** The request fields the refusal names (`BadRequest`), in the server's order. */
   fieldViolations: FieldViolation[];
+  /** The challenge a CAPTCHA_REQUIRED refusal asks to solve; null without one. */
+  captcha: CaptchaChallenge | null;
 }
 
 /** One request field a refusal names. */
@@ -68,6 +73,7 @@ export function rpcRefusal(err: unknown): RpcRefusal | null {
     message: decodeStatusMessage(err.message),
     localized: null,
     fieldViolations: [],
+    captcha: null,
   };
   for (const detail of statusDetails(err.meta[DETAILS_KEY])) {
     if (Any.contains(detail, ErrorInfo)) {
@@ -87,6 +93,8 @@ export function rpcRefusal(err: unknown): RpcRefusal | null {
           text: v.localizedMessage?.message || v.description,
         });
       }
+    } else if (Any.contains(detail, CaptchaChallenge)) {
+      refusal.captcha = Any.unpack(detail, CaptchaChallenge);
     }
   }
   return refusal;

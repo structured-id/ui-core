@@ -137,48 +137,45 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import {
   AuthorizationStep,
-  ClaimSharing,
   ConsentDecision,
   consentClaimLabel,
-  consentReviewParts,
   consentSharingLabel,
-  getConsent,
-  getFlowState,
-  submitConsent,
-  type ClaimChoice,
+  useConsentReview,
   type ConsentClaim,
-  type ConsentDetails,
   type FlowState,
 } from "../../index";
-import { refusalMessage } from "../../../index";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
 
 const route = useRoute();
 const operation =
   typeof route.query.operation === "string" ? route.query.operation : "";
 
-const review = ref<ConsentDetails | null>(null);
-const failure = ref<string | null>(null);
 /**
  * What a request with nothing left to decide or continue is: said instead of
  * the review, and never as a failure.
  */
 const finished = ref<string | null>(null);
-const deciding = ref<ConsentDecision | null>(null);
-/** Why the last decision was not recorded; the review stays to decide again. */
-const error = ref<string | null>(null);
-/**
- * A decision was sent and neither its answer nor the operation's state
- * arrived: it may stand. No other decision is sent until the state is read.
- */
-const unconfirmed = ref(false);
-const checking = ref(false);
-/** The sharing chosen for each claim the profile has a value for. */
-const choices = reactive<Record<string, ClaimSharing>>({});
+
+// The review, its choices and the one decision, as every consent page makes
+// them; this page follows the issuer's continuation on its own origin.
+const {
+  review,
+  choices,
+  parts,
+  complete,
+  deciding,
+  failure,
+  error,
+  unconfirmed,
+  checking,
+  load,
+  decide,
+  checkAgain,
+} = useConsentReview(() => operation, leave);
 
 /**
  * The question the review asks: the application, and the identity signing
@@ -192,23 +189,6 @@ const question = computed(() => {
     ? `Allow ${app} to sign you in as ${identity}?`
     : `Allow ${app} to sign you in?`;
 });
-
-/** The review by what a decision can do with each claim. */
-const parts = computed(() =>
-  review.value
-    ? consentReviewParts(review.value)
-    : { offered: [], absent: [], requiredMissing: [] },
-);
-
-/**
- * Every claim with a value has its sharing chosen, and nothing required is
- * missing: an approval without a required claim cannot complete the sign-in.
- */
-const complete = computed(
-  () =>
-    parts.value.requiredMissing.length === 0 &&
-    parts.value.offered.every((claim) => choices[claim.name] !== undefined),
-);
 
 function labels(claims: ConsentClaim[]): string {
   return claims.map((claim) => consentClaimLabel(claim.name)).join(", ");
@@ -260,99 +240,17 @@ function finishedText(state: FlowState): string | null {
  * Leave with what `state` says, or say what a finished operation is; false
  * when the state says neither.
  */
-function settle(state: FlowState): boolean {
+function leave(state: FlowState): boolean {
   if (continueWith(state)) return true;
   finished.value = finishedText(state);
   return finished.value !== null;
 }
 
-/** Leave with what a decided operation's `state` says. */
-function finish(state: FlowState) {
-  if (!settle(state)) {
-    failure.value = "The issuer did not say where to continue";
-  }
-}
-
-/**
- * The review of the operation; an operation already decided (a reload, a
- * lost answer) continues where the issuer says.
- */
-async function load() {
+onMounted(() => {
   if (!operation) {
     failure.value = "This page needs the authorization it reviews";
     return;
   }
-  try {
-    const details = await getConsent(operation);
-    for (const name of Object.keys(choices)) delete choices[name];
-    for (const claim of consentReviewParts(details).offered) {
-      // Chosen in advance only where the review allows nothing else.
-      if (claim.allowed.length === 1) choices[claim.name] = claim.allowed[0];
-    }
-    review.value = details;
-  } catch (e) {
-    try {
-      if (settle(await getFlowState(operation))) return;
-    } catch {
-      // The review's own refusal says more.
-    }
-    failure.value = refusalMessage(e, "This authorization cannot be reviewed");
-  }
-}
-
-/**
- * What the issuer holds for the operation after a decision whose answer did
- * not arrive: `true` when it was decided (the page leaves), `false` when it
- * still awaits a decision. Throws when the state cannot be read.
- */
-async function decided(): Promise<boolean> {
-  const state = await getFlowState(operation);
-  if (state.step === AuthorizationStep.AWAITING_CONSENT) return false;
-  finish(state);
-  return true;
-}
-
-async function decide(decision: ConsentDecision) {
-  if (!review.value) return;
-  deciding.value = decision;
-  error.value = null;
-  try {
-    const sent: ClaimChoice[] = review.value.claims.map((claim) => ({
-      name: claim.name,
-      // A claim without a value has no choice: it is not shared.
-      sharing: choices[claim.name] ?? ClaimSharing.NONE,
-    }));
-    finish(await submitConsent(review.value, decision, sent));
-  } catch (e) {
-    // The answer may have been lost after the decision was recorded: the
-    // operation's state says whether it stands, never this failure.
-    try {
-      if (await decided()) return;
-    } catch {
-      // Neither answer arrived: the outcome is not known.
-      unconfirmed.value = true;
-      return;
-    }
-    error.value = refusalMessage(e, "The decision was not recorded");
-  } finally {
-    deciding.value = null;
-  }
-}
-
-/** Read the operation's state again after an outcome that was not known. */
-async function checkAgain() {
-  checking.value = true;
-  try {
-    if (await decided()) return;
-    // Nothing was saved: the review is read anew to decide.
-    unconfirmed.value = false;
-    await load();
-  } catch {
-    // Still not known; the notice stays.
-  } finally {
-    checking.value = false;
-  }
-}
-
-onMounted(() => void load());
+  void load();
+});
 </script>

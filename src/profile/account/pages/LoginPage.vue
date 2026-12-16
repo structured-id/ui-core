@@ -40,7 +40,7 @@
     <sid-login-form
       v-else
       :subtitle="clientName ? `to continue to ${clientName}` : undefined"
-      :login-fn="login"
+      :login-fn="loginPassingCaptcha"
       local-login
       :password-sign-in="offer.password"
       :register-url="
@@ -86,6 +86,8 @@
             {{ passkeyError }}
           </q-banner>
         </template>
+        <!-- A third-party CAPTCHA the issuer asks a sign-in to pass. -->
+        <div ref="captchaBox" class="q-mt-md" data-test="captcha" />
       </template>
       <template v-if="connections.length" #footer>
         <sign-in-connection-list
@@ -105,6 +107,7 @@ import { STEP_UP_PATH, withContinuation } from "../continuation";
 import {
   SidLoginForm,
   SidSignInPending,
+  useCaptchaWidget,
   useLoginSuccess,
   usePasskeySignIn,
   useSignInConnections,
@@ -118,6 +121,19 @@ import { useAccountAuth } from "../config";
 const route = useRoute();
 const router = useRouter();
 const { login, prewarm } = useAccountAuth();
+
+// A CAPTCHA the issuer asks a sign-in to pass: its widget, if any, is shown
+// on this page, and the sign-in is made again once it is passed.
+const { captchaBox, captcha } = useCaptchaWidget();
+
+/** The password sign-in, passing a CAPTCHA the issuer asks for. */
+function loginPassingCaptcha(
+  identifier: string,
+  password: string,
+  onStep?: (step: number) => void,
+) {
+  return login(identifier, password, onStep, captcha);
+}
 
 // Back to the authorization request the issuer sent the browser here for
 // (`rd`, validated against this installation's origin), or into the
@@ -183,7 +199,7 @@ const {
   signInWithPasskey,
   loading: passkeyLoading,
   error: passkeyError,
-} = usePasskeySignIn({ onSuccess: onLoginSuccess });
+} = usePasskeySignIn({ onSuccess: onLoginSuccess, captcha });
 
 // The password client loads while the user types.
 onMounted(() => {

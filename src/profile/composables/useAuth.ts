@@ -17,6 +17,7 @@
 import type { CredentialId, SessionId } from "@structured-id/ids";
 import type { PendingSignIn } from "../pendingSignIn";
 import { SignInRefusedError } from "../../utils/rpcRefusal";
+import { withCaptcha, type CaptchaOptions } from "./useCaptcha";
 import {
   completePasswordReset,
   evaluatePasswordHistory,
@@ -527,8 +528,23 @@ export function createAuth(loadClient: ZkppClientLoader) {
 
   /**
    * Sign in with a Pallas OPAQUE credential (2 round-trips via gRPC-web).
+   * A sign-in the issuer asks to solve a CAPTCHA first is made again, from
+   * its start, once `captcha` passed it.
    */
   async function login(
+    identifier: string,
+    password: string,
+    onStep?: (step: number) => void,
+    captcha?: CaptchaOptions,
+  ): Promise<LoginResult> {
+    return withCaptcha(
+      () => passwordSignIn(identifier, password, onStep),
+      captcha,
+    );
+  }
+
+  /** One password sign-in, from its start to its finish. */
+  async function passwordSignIn(
     identifier: string,
     password: string,
     onStep?: (step: number) => void,

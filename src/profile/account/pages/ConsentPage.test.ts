@@ -13,27 +13,35 @@ const { SHARING, DECISION } = vi.hoisted(() => ({
   DECISION: { UNSPECIFIED: 0, APPROVE: 1, DENY: 2 },
 }));
 
-vi.mock("../../index", async () => {
-  // The review reading and the names shown are the library's own.
-  const consent = await vi.importActual<
-    typeof import("../../composables/useConsentApi")
-  >("../../composables/useConsentApi");
-  return {
-    ClaimSharing: SHARING,
-    ConsentDecision: DECISION,
-    AuthorizationStep: consent.AuthorizationStep,
-    consentClaimLabel: consent.consentClaimLabel,
-    consentReviewParts: consent.consentReviewParts,
-    consentSharingLabel: consent.consentSharingLabel,
-    getConsent: api.getConsent,
-    getFlowState: api.getFlowState,
-    submitConsent: api.submitConsent,
-  };
-});
+// Only the calls to the issuer are replaced: the review reading, the names
+// shown and the shared review and decision logic are the library's own.
+vi.mock("../../composables/useConsentApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../composables/useConsentApi")>()),
+  ClaimSharing: SHARING,
+  ConsentDecision: DECISION,
+  getConsent: api.getConsent,
+  getFlowState: api.getFlowState,
+  submitConsent: api.submitConsent,
+}));
 
-vi.mock("../../../index", () => ({
+// A refusal is shown by the page's own text, never the server's message.
+vi.mock("../../../utils/rpcRefusal", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../utils/rpcRefusal")>()),
   refusalMessage: (_e: unknown, fallback: string) => fallback,
 }));
+
+vi.mock("../../index", async () => {
+  const consent = await import("../../composables/useConsentApi");
+  const review = await import("../../composables/useConsentReview");
+  return {
+    ClaimSharing: consent.ClaimSharing,
+    ConsentDecision: consent.ConsentDecision,
+    AuthorizationStep: consent.AuthorizationStep,
+    consentClaimLabel: consent.consentClaimLabel,
+    consentSharingLabel: consent.consentSharingLabel,
+    useConsentReview: review.useConsentReview,
+  };
+});
 
 const query: Record<string, string> = {};
 vi.mock("vue-router", () => ({ useRoute: () => ({ query }) }));
@@ -446,6 +454,99 @@ describe("ConsentPage", () => {
     expect(action(w, "Allow").exists()).toBe(true);
   });
 
+  // Regression: a decision refused because the profile changed after the
+  // review was read kept the old review and its choices, so every next
+  // decision was sent for the old revision and refused again, or decided on
+  // values the user no longer saw. The review is read anew: current values,
+  // its revision, and no choice carried from the old one.
+  it("reads the review anew when the decision was not recorded", async () => {
+    const changed = {
+      ...REVIEW,
+      revision: 4n,
+      claims: [EMAIL, { ...PHONE, value: "+15550199" }],
+    };
+    api.getConsent.mockResolvedValueOnce(REVIEW).mockResolvedValueOnce(changed);
+    api.submitConsent
+      .mockRejectedValueOnce(new Error("ABORTED"))
+      .mockResolvedValueOnce({
+        step: 2,
+        continuationUri: "https://sid.example.com/oauth2/authorize?op=y",
+      });
+    api.getFlowState.mockResolvedValue({ step: 1 });
+    const w = mountPage();
+    await flushPromises();
+    await choose(w, 1, "Share once");
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+
+    expect(api.getConsent).toHaveBeenCalledTimes(2);
+    expect(w.text()).toContain("+15550199");
+    expect(w.find('[data-test="consent-error"]').text()).toContain(
+      "not recorded",
+    );
+    // The changed phone number's sharing is asked again.
+    expect(action(w, "Allow").attributes("disabled")).toBeDefined();
+
+    await choose(w, 1, "Don't share");
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+
+    expect(api.submitConsent).toHaveBeenLastCalledWith(
+      changed,
+      DECISION.APPROVE,
+      [
+        { name: "email", sharing: SHARING.SUBSCRIBED },
+        { name: "phone_number", sharing: SHARING.NONE },
+      ],
+    );
+  });
+
+  // A value removed from the profile since the review was shown is not in
+  // the review read anew, and the next decision shares nothing for it.
+  it("shares nothing for a value removed since the review was shown", async () => {
+    api.getConsent
+      .mockResolvedValueOnce(REVIEW)
+      .mockResolvedValueOnce({ ...REVIEW, revision: 4n, claims: [EMAIL] });
+    api.submitConsent
+      .mockRejectedValueOnce(new Error("ABORTED"))
+      .mockResolvedValueOnce({
+        step: 2,
+        continuationUri: "https://sid.example.com/oauth2/authorize?op=z",
+      });
+    api.getFlowState.mockResolvedValue({ step: 1 });
+    const w = mountPage();
+    await flushPromises();
+    await choose(w, 1, "Share once");
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+
+    expect(w.text()).not.toContain("+15550100");
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+    expect(api.submitConsent).toHaveBeenLastCalledWith(
+      { ...REVIEW, revision: 4n, claims: [EMAIL] },
+      DECISION.APPROVE,
+      [{ name: "email", sharing: SHARING.SUBSCRIBED }],
+    );
+  });
+
+  // Regression: a review that could not be read anew after a refused
+  // decision left the old review and its Allow on the page.
+  it("offers no decision after a refresh that fails", async () => {
+    api.getConsent
+      .mockResolvedValueOnce({ ...REVIEW, claims: [EMAIL] })
+      .mockRejectedValueOnce(new Error("UNAVAILABLE"));
+    api.submitConsent.mockRejectedValueOnce(new Error("ABORTED"));
+    api.getFlowState.mockResolvedValue({ step: 1 });
+    const w = mountPage();
+    await flushPromises();
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+
+    expect(action(w, "Allow")).toBeUndefined();
+    expect(api.submitConsent).toHaveBeenCalledOnce();
+  });
+
   // Neither the decision's answer nor the operation's state arrived: whether
   // the choice was saved is not known. The page says exactly that, offers no
   // second decision, and checks again when asked; a choice that was saved
@@ -479,6 +580,36 @@ describe("ConsentPage", () => {
     expect(assign).toHaveBeenCalledWith(
       "https://sid.example.com/oauth2/authorize?op=found",
     );
+  });
+
+  // Regression: checking again cleared the notice before the review was read
+  // anew, so the old review and its choices could be decided on meanwhile.
+  // Nothing can be decided until the new review is shown.
+  it("offers no decision while the review is read anew", async () => {
+    api.getConsent.mockResolvedValueOnce({ ...REVIEW, claims: [EMAIL] });
+    api.submitConsent.mockRejectedValue(new Error("UNAVAILABLE"));
+    api.getFlowState.mockRejectedValueOnce(new Error("UNAVAILABLE"));
+    const w = mountPage();
+    await flushPromises();
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+
+    let deliver!: (review: unknown) => void;
+    api.getConsent.mockReturnValueOnce(
+      new Promise((resolve) => (deliver = resolve)),
+    );
+    api.getFlowState.mockResolvedValue({ step: 1 });
+    await action(w, "Check again").trigger("click");
+    await flushPromises();
+
+    for (const label of ["Allow", "Deny"]) {
+      const button = action(w, label);
+      expect(!button || button.attributes("disabled") !== undefined).toBe(true);
+    }
+
+    deliver({ ...REVIEW, revision: 4n, claims: [EMAIL] });
+    await flushPromises();
+    expect(action(w, "Allow").attributes("disabled")).toBeUndefined();
   });
 
   // Checking again finds the operation still awaiting a decision: nothing

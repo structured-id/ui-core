@@ -1,0 +1,187 @@
+/**
+ * The holder's review of a browser authorization and the one decision it
+ * makes, as every consent page shows it: the review read for the operation,
+ * the sharing chosen for its values, the decision sent with that review's
+ * revision, and the operation's state read first whenever the outcome of a
+ * decision is not known. The page keeps its own navigation: `leave` follows
+ * a state that continues or ends the operation.
+ */
+import { computed, reactive, ref } from "vue";
+import {
+  AuthorizationStep,
+  ClaimSharing,
+  ConsentDecision,
+  consentReviewParts,
+  getConsent,
+  getFlowState,
+  submitConsent,
+  type ConsentDetails,
+  type FlowState,
+} from "./useConsentApi";
+import { refusalMessage } from "../../utils/rpcRefusal";
+
+/**
+ * Follows `state`: leaves for its continuation or shows that the operation
+ * ended. `false` when the state says neither.
+ */
+export type ConsentLeave = (state: FlowState) => boolean;
+
+/** Review and decide the operation `reference` names. */
+export function useConsentReview(reference: () => string, leave: ConsentLeave) {
+  /** The review shown; none while it is read, or when it cannot be. */
+  const review = ref<ConsentDetails | null>(null);
+  /** The sharing chosen for each value of the shown review. */
+  const choices = reactive<Record<string, ClaimSharing>>({});
+  const loading = ref(false);
+  const deciding = ref<ConsentDecision | null>(null);
+  /** Why the review cannot be shown, or the operation cannot go on. */
+  const failure = ref<string | null>(null);
+  /** Why the last decision was not recorded; the review read anew stays. */
+  const error = ref<string | null>(null);
+  /**
+   * A decision was sent and neither its answer nor the operation's state
+   * arrived: it may stand. No other decision is sent until the state is read.
+   */
+  const unconfirmed = ref(false);
+  const checking = ref(false);
+
+  const parts = computed(() =>
+    review.value
+      ? consentReviewParts(review.value)
+      : { offered: [], absent: [], requiredMissing: [] },
+  );
+
+  /**
+   * Every value has its sharing chosen, and nothing required is missing: an
+   * approval without a required value cannot complete the sign-in.
+   */
+  const complete = computed(
+    () =>
+      parts.value.requiredMissing.length === 0 &&
+      parts.value.offered.every((claim) => choices[claim.name] !== undefined),
+  );
+
+  /** Follow `state`; one that neither continues nor ends is a failure. */
+  function settle(state: FlowState) {
+    review.value = null;
+    if (!leave(state)) {
+      failure.value = "The issuer did not say where to continue";
+    }
+  }
+
+  /**
+   * Read the review. No review is shown while it is read, and none after a
+   * read that fails: a decision is only ever made on the review just read.
+   * Its choices are made from it alone, preselected only where it allows a
+   * single sharing. An operation already decided continues where it says.
+   */
+  async function load() {
+    loading.value = true;
+    review.value = null;
+    failure.value = null;
+    for (const name of Object.keys(choices)) delete choices[name];
+    try {
+      const details = await getConsent(reference());
+      for (const claim of consentReviewParts(details).offered) {
+        if (claim.allowed.length === 1) choices[claim.name] = claim.allowed[0];
+      }
+      review.value = details;
+    } catch (e) {
+      try {
+        const state = await getFlowState(reference());
+        if (leave(state)) return;
+      } catch {
+        // The review's own refusal says more.
+      }
+      failure.value = refusalMessage(
+        e,
+        "This authorization cannot be reviewed",
+      );
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  /**
+   * Whether the operation was decided after a decision whose answer did not
+   * arrive: the page then follows its state. Throws when the state cannot be
+   * read.
+   */
+  async function decided(): Promise<boolean> {
+    const state = await getFlowState(reference());
+    if (state.step === AuthorizationStep.AWAITING_CONSENT) return false;
+    settle(state);
+    return true;
+  }
+
+  /** Send `decision` for the shown review, with its choices for an approval. */
+  async function decide(decision: ConsentDecision) {
+    const shown = review.value;
+    if (!shown || unconfirmed.value || deciding.value !== null) return;
+    deciding.value = decision;
+    error.value = null;
+    try {
+      settle(
+        await submitConsent(
+          shown,
+          decision,
+          // A value the review shows without a choice is not shared.
+          shown.claims.map((claim) => ({
+            name: claim.name,
+            sharing: choices[claim.name] ?? ClaimSharing.NONE,
+          })),
+        ),
+      );
+    } catch (e) {
+      // The answer may have been lost after the decision was recorded: the
+      // operation's state says whether it stands, never this failure.
+      try {
+        if (await decided()) return;
+      } catch {
+        unconfirmed.value = true;
+        return;
+      }
+      // Still awaiting a decision: this one was not recorded, perhaps for a
+      // review that changed since. The review is read anew to decide again.
+      await load();
+      error.value = refusalMessage(
+        e,
+        "Your choice was not recorded. Review it and decide again.",
+      );
+    } finally {
+      deciding.value = null;
+    }
+  }
+
+  /** Read the operation's state again after an outcome that was not known. */
+  async function checkAgain() {
+    checking.value = true;
+    try {
+      if (await decided()) return;
+      // Nothing was saved: the review is read anew. The notice stays until
+      // it is, so nothing is decided on the old review meanwhile.
+      await load();
+      unconfirmed.value = false;
+    } catch {
+      // Still not known; the notice stays.
+    } finally {
+      checking.value = false;
+    }
+  }
+
+  return {
+    review,
+    choices,
+    parts,
+    complete,
+    loading,
+    deciding,
+    failure,
+    error,
+    unconfirmed,
+    checking,
+    load,
+    decide,
+    checkAgain,
+  };
+}

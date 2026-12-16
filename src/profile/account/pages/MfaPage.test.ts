@@ -212,7 +212,7 @@ describe("MfaPage", () => {
     await w.find("[data-test=passkey-action]").trigger("click");
     await flushPromises();
     expect(api.onLoginSuccess).not.toHaveBeenCalled();
-    expect(w.text()).toContain("Sign in with your new passkey");
+    expect(w.text()).toContain("Sign in with your passkey");
 
     await w.find("[data-test=passkey-action]").trigger("click");
     await flushPromises();
@@ -288,6 +288,42 @@ describe("MfaPage", () => {
 
     expect(api.onLoginSuccess).not.toHaveBeenCalled();
     expect(w.find("[data-test=passkey-owed]").exists()).toBe(true);
+  });
+
+  // Regression: after a reload the page lost the assertion the issuer had
+  // asked for and offered nothing. A sign-in completed by its passkey asks
+  // for that passkey and finishes the same sign-in with it.
+  it("asks for the passkey a reloaded sign-in still owes", async () => {
+    api.pending = { secondFactors: [2], enrollableFactors: [] };
+    api.requestStepUp.mockResolvedValue({
+      challengeId: "c",
+      challenge: { oneofKind: "webauthnOptions", webauthnOptions: "assert" },
+    });
+    api.getPasskey.mockResolvedValue("assertion");
+    api.completeStepUp.mockResolvedValue({});
+    const w = mountPage();
+    expect(w.text()).toContain("Sign in with your passkey");
+
+    await w.find("[data-test=passkey-action]").trigger("click");
+    await flushPromises();
+
+    expect(api.webAuthnRegistrationStart).not.toHaveBeenCalled();
+    expect(api.completeStepUp).toHaveBeenCalledWith(
+      2,
+      "c",
+      { webauthnAssertion: "assertion" },
+      "pending",
+    );
+    expect(api.onLoginSuccess).toHaveBeenCalledOnce();
+  });
+
+  // A sign-in that may also finish with a code offers the code; the passkey
+  // assertion is the step only when nothing else on this page completes it.
+  it("offers the codes of a sign-in that also accepts a passkey", () => {
+    api.pending = { secondFactors: [2, 1], enrollableFactors: [] };
+    const w = mountPage();
+    expect(w.find("[data-test=passkey-owed]").exists()).toBe(false);
+    expect(challenge(w).exists()).toBe(true);
   });
 
   // Without a pending sign-in in this tab there is nothing to complete.

@@ -81,13 +81,25 @@ import type {
   PasswordRegistrationProof,
 } from "@structured-id/proto/sid/v1/authn/password_history";
 import { PasswordHistoryEvaluatorServiceClient } from "@structured-id/proto/sid/v1/authn/password_history.client";
+import { ErrorReason } from "@structured-id/proto/sid/v1/common/errors";
 import { authMeta } from "../auth";
 import {
   endPendingSignIn,
   holdPendingSignIn,
+  holdRemainingStep,
   pendingSignInMeta,
   type PendingSignIn,
 } from "../pendingSignIn";
+import { rpcRefusal } from "../../utils/rpcRefusal";
+import { spendCaptchaPass } from "../captchaPass";
+
+/**
+ * Metadata of a call completing a sign-in: the caller's, and the pass of a
+ * CAPTCHA this sign-in was asked for, if one was solved.
+ */
+function completionMeta(): Record<string, string> {
+  return { ...authMeta(), ...spendCaptchaPass() };
+}
 import {
   endSignInStepUp,
   signInStepUpMeta,
@@ -182,7 +194,15 @@ export type MfaVerifyResult = WithId<
  */
 function mfaVerified(response: MfaVerifyResponse): MfaVerifyResult {
   const sessionId = optional(SessionId, response.sessionId);
-  if (sessionId) endPendingSignIn();
+  if (sessionId) {
+    endPendingSignIn();
+  } else if (response.enrollableFactors.length > 0) {
+    // The factor is spent; what remains is the enrollment the answer names.
+    holdRemainingStep({
+      secondFactors: [],
+      enrollableFactors: response.enrollableFactors,
+    });
+  }
   return { ...response, sessionId };
 }
 
@@ -250,7 +270,7 @@ export async function verifyOtp(
 ): Promise<VerifyOtpResult> {
   const { response } = await client().verifyOtp(
     { code, otpSessionId: otpSessionId.toWire() },
-    { meta: authMeta() },
+    { meta: completionMeta() },
   );
   return { ...response, sessionId: optional(SessionId, response.sessionId) };
 }
@@ -331,7 +351,7 @@ export async function webAuthnAuthenticationFinish(
 ): Promise<PasskeySignInResult> {
   const { response } = await client().webAuthnAuthenticationFinish(
     { credential },
-    { meta: authMeta() },
+    { meta: completionMeta() },
   );
   return {
     ...response,
@@ -370,10 +390,22 @@ export async function finishSignInPasskeyRegistration(
   credential: Uint8Array,
   label?: string,
 ): Promise<SessionId> {
-  const { response } = await client().webAuthnRegistrationFinish(
-    { credential, label },
-    { meta: signInMeta() },
-  );
+  let response: WebAuthnRegistrationFinishResponse;
+  try {
+    ({ response } = await client().webAuthnRegistrationFinish(
+      { credential, label },
+      { meta: signInMeta() },
+    ));
+  } catch (e) {
+    // The passkey is registered; what remains is its assertion.
+    if (rpcRefusal(e)?.reasonCode === ErrorReason.STEP_UP_REQUIRED) {
+      holdRemainingStep({
+        secondFactors: [StepUpMethod.WEBAUTHN],
+        enrollableFactors: [],
+      });
+    }
+    throw e;
+  }
   const sessionId = required(SessionId, response.sessionId);
   endPendingSignIn();
   return sessionId;
@@ -608,7 +640,7 @@ export async function verifyMagicLink(
 ): Promise<MagicLinkSignInResult> {
   const { response } = await client().verifyMagicLink(
     { magicLinkId: magicLinkId.toWire(), token },
-    { meta: authMeta() },
+    { meta: completionMeta() },
   );
   return { ...response, sessionId: required(SessionId, response.sessionId) };
 }
@@ -1173,11 +1205,14 @@ export async function opaqueLoginFinish(
   credentialFinalization: Uint8Array,
   loginId: OpaqueLoginId,
 ): Promise<LoginFinishResult> {
-  const { response } = await client().opaqueLoginFinish({
-    principal,
-    credentialFinalization,
-    loginId: loginId.toWire(),
-  });
+  const { response } = await client().opaqueLoginFinish(
+    {
+      principal,
+      credentialFinalization,
+      loginId: loginId.toWire(),
+    },
+    { meta: spendCaptchaPass() },
+  );
   return {
     ...response,
     sessionId: required(SessionId, response.sessionId),

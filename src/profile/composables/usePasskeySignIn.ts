@@ -14,6 +14,7 @@ import {
   webAuthnAuthenticationStart,
 } from "./useAuthApi";
 import type { PendingSignIn } from "../pendingSignIn";
+import { withCaptcha, type CaptchaOptions } from "./useCaptcha";
 
 /** What the finished ceremony gives the caller. */
 export interface PasskeySignIn {
@@ -30,15 +31,21 @@ export interface PasskeySignIn {
  * binds it to the ceremony and accepts at the finish only a passkey of the
  * account it resolves to. Without one the passkey names its account itself
  * (discoverable). The start reveals nothing about whether the login exists.
+ *
+ * A sign-in the issuer asks to solve a CAPTCHA first runs the ceremony
+ * again, its first challenge spent, once `captcha` passed it.
  */
 export async function passkeyCeremony(
   login?: string | null,
+  captcha?: CaptchaOptions,
 ): Promise<PasskeySignIn> {
   const principal = login || undefined;
-  const started = await webAuthnAuthenticationStart(principal);
-  const assertion = await getPasskey(started.options);
-  const finished = await webAuthnAuthenticationFinish(assertion);
-  return { sessionId: finished.sessionId, pending: finished.pending };
+  return withCaptcha(async () => {
+    const started = await webAuthnAuthenticationStart(principal);
+    const assertion = await getPasskey(started.options);
+    const finished = await webAuthnAuthenticationFinish(assertion);
+    return { sessionId: finished.sessionId, pending: finished.pending };
+  }, captcha);
 }
 
 /** Options of {@link usePasskeySignIn}. */
@@ -46,7 +53,12 @@ export interface PasskeySignInOptions {
   /** Continues the sign-in: the page's ordinary success handler. */
   onSuccess: (result: PasskeySignIn) => void | Promise<void>;
   /** The ceremony; {@link passkeyCeremony} by default. */
-  ceremony?: (login?: string | null) => Promise<PasskeySignIn>;
+  ceremony?: (
+    login?: string | null,
+    captcha?: CaptchaOptions,
+  ) => Promise<PasskeySignIn>;
+  /** How the page passes a CAPTCHA the issuer asks for. */
+  captcha?: CaptchaOptions;
 }
 
 /** Passkey sign-in for a page: `loading` while it runs, then `onSuccess`. */
@@ -60,7 +72,7 @@ export function usePasskeySignIn(options: PasskeySignInOptions) {
     error.value = null;
     try {
       await options.onSuccess(
-        await (options.ceremony ?? passkeyCeremony)(login),
+        await (options.ceremony ?? passkeyCeremony)(login, options.captcha),
       );
     } catch (e) {
       // A refusal by its reason; the server's message is never shown.
