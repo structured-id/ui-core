@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { mount, flushPromises } from "@vue/test-utils";
+import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { PasswordPolicyRuleType } from "@structured-id/proto/sid/v1/admin/security";
@@ -716,6 +716,145 @@ describe("SettingsPage", () => {
     const store = useSettingsStore();
     expect(store.cookieScope?.domain).toBe(2);
     expect(store.error).toBe("Failed to update the session domain");
+  });
+
+  /** Stored Microsoft 365 mail settings, as the installation reads them back. */
+  async function m365Settings() {
+    const { SmtpAuthType, SmtpEncryptionType, XOAuth2ProviderType } =
+      await import("@structured-id/proto/sid/v1/admin/settings");
+    return {
+      SmtpAuthType,
+      XOAuth2ProviderType,
+      response: {
+        smtpHost: "smtp.office365.com",
+        smtpPort: 587,
+        fromAddress: "noreply@sid.example.com",
+        fromDisplayName: "",
+        replyTo: "",
+        encryption: SmtpEncryptionType.STARTTLS,
+        authType: SmtpAuthType.XOAUTH2,
+        username: "",
+        password: "",
+        xoauth2Provider: XOAuth2ProviderType.XOAUTH2_PROVIDER_TYPE_M365,
+        xoauth2TenantId: "tenant",
+        xoauth2ClientId: "client",
+        xoauth2ClientSecret: "",
+        xoauth2ServiceAccountKey: "",
+        xoauth2TokenEndpoint: "https://login.sid.example.com/token",
+      },
+    };
+  }
+
+  /** Choose `value` in the select `testId` names, as the administrator does. */
+  async function choose(
+    wrapper: ReturnType<typeof mountPage>,
+    testId: string,
+    value: number,
+  ) {
+    const select = wrapper.findComponent(
+      `[data-test="${testId}"]`,
+    ) as VueWrapper;
+    select.vm.$emit("update:modelValue", value);
+    await flushPromises();
+  }
+
+  /** The email settings the page sent with its last save. */
+  async function saveEmail(wrapper: ReturnType<typeof mountPage>) {
+    await wrapper.get('[data-test="save-email"]').trigger("click");
+    await flushPromises();
+    return realmMocks.updateEmailSettings.mock.lastCall?.[0];
+  }
+
+  // A save without a switch sends the stored settings as they were read:
+  // loading them clears nothing the administrator did not change.
+  it("saves the stored mail settings as read", async () => {
+    const stored = await m365Settings();
+    realmMocks.getEmailSettings.mockResolvedValueOnce({
+      response: stored.response,
+    });
+    const wrapper = mountPage(createPinia(), { section: "email" });
+    await flushPromises();
+    const sent = await saveEmail(wrapper);
+    expect(sent).toMatchObject({
+      xoauth2Provider: stored.response.xoauth2Provider,
+      xoauth2TenantId: "tenant",
+      xoauth2ClientId: "client",
+      xoauth2TokenEndpoint: "https://login.sid.example.com/token",
+    });
+  });
+
+  // Switching the provider is another account: the former one's tenant,
+  // client, endpoint override and any secret typed for it are cleared, so
+  // none of them reaches the new provider as if it had been given. Bug
+  // prevented: the Microsoft 365 endpoint and secret were sent for Google.
+  it("clears the former provider's values when the provider is switched", async () => {
+    const stored = await m365Settings();
+    realmMocks.getEmailSettings.mockResolvedValueOnce({
+      response: stored.response,
+    });
+    const wrapper = mountPage(createPinia(), { section: "email" });
+    await flushPromises();
+    const form = (
+      wrapper.vm as unknown as {
+        emailForm: { xoauth2ClientSecret: string; password: string };
+      }
+    ).emailForm;
+    form.xoauth2ClientSecret = "typed-m365-secret";
+    await choose(
+      wrapper,
+      "email-xoauth2-provider",
+      stored.XOAuth2ProviderType.XOAUTH2_PROVIDER_TYPE_GOOGLE,
+    );
+    const sent = await saveEmail(wrapper);
+    expect(sent).toMatchObject({
+      xoauth2Provider: stored.XOAuth2ProviderType.XOAUTH2_PROVIDER_TYPE_GOOGLE,
+      xoauth2TenantId: "",
+      xoauth2ClientId: "",
+      xoauth2ClientSecret: "",
+      xoauth2ServiceAccountKey: "",
+      xoauth2TokenEndpoint: "",
+    });
+  });
+
+  // Switching the authentication clears what the former one used: a
+  // password typed for username-and-password does not go to XOAUTH2, and
+  // the XOAUTH2 values do not stay behind a switch to a password.
+  it("clears the former authentication's values when it is switched", async () => {
+    const stored = await m365Settings();
+    realmMocks.getEmailSettings.mockResolvedValueOnce({
+      response: stored.response,
+    });
+    const wrapper = mountPage(createPinia(), { section: "email" });
+    await flushPromises();
+    await choose(
+      wrapper,
+      "email-auth-type",
+      stored.SmtpAuthType.USERNAME_PASSWORD,
+    );
+    const form = (
+      wrapper.vm as unknown as {
+        emailForm: { username: string; password: string };
+      }
+    ).emailForm;
+    form.username = "smtp@sid.example.com";
+    form.password = "typed-password";
+    let sent = await saveEmail(wrapper);
+    expect(sent).toMatchObject({
+      authType: stored.SmtpAuthType.USERNAME_PASSWORD,
+      username: "smtp@sid.example.com",
+      password: "typed-password",
+      xoauth2TenantId: "",
+      xoauth2ClientId: "",
+      xoauth2TokenEndpoint: "",
+    });
+
+    await choose(wrapper, "email-auth-type", stored.SmtpAuthType.XOAUTH2);
+    sent = await saveEmail(wrapper);
+    expect(sent).toMatchObject({
+      authType: stored.SmtpAuthType.XOAUTH2,
+      username: "",
+      password: "",
+    });
   });
 
   it("store.setFeature calls gRPC", async () => {

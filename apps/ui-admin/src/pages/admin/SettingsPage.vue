@@ -394,7 +394,9 @@
               </div>
               <div class="col-12 col-md-6">
                 <q-select
-                  v-model="emailForm.authType"
+                  :model-value="emailForm.authType"
+                  @update:model-value="switchEmailAuthType"
+                  data-test="email-auth-type"
                   label="Authentication"
                   :options="smtpAuthOptions"
                   emit-value
@@ -427,7 +429,9 @@
               <template v-if="emailForm.authType === SmtpAuthType.XOAUTH2">
                 <div class="col-12 col-md-6">
                   <q-select
-                    v-model="emailForm.xoauth2Provider"
+                    :model-value="emailForm.xoauth2Provider"
+                    @update:model-value="switchXoauth2Provider"
+                    data-test="email-xoauth2-provider"
                     label="OAuth2 provider"
                     :options="xoauth2ProviderOptions"
                     emit-value
@@ -511,6 +515,7 @@
             <q-btn
               label="Save"
               color="primary"
+              data-test="save-email"
               :loading="store.loading"
               @click="saveEmailSettings"
             />
@@ -1953,6 +1958,34 @@ watch(
     }
   },
 );
+
+/** Clear what belongs to the XOAUTH2 account the form held. */
+function clearXoauth2Account(form: EmailSettings) {
+  form.xoauth2TenantId = "";
+  form.xoauth2ClientId = "";
+  form.xoauth2ClientSecret = "";
+  form.xoauth2ServiceAccountKey = "";
+  form.xoauth2TokenEndpoint = "";
+}
+
+// Switching the authentication or the provider is another account: what
+// the former one used is cleared, so it is never sent for the new one as if
+// given. Loading the stored settings goes through neither, and keeps them.
+function switchEmailAuthType(next: SmtpAuthType) {
+  const form = emailForm.value;
+  if (!form || form.authType === next) return;
+  form.authType = next;
+  form.username = "";
+  form.password = "";
+  clearXoauth2Account(form);
+}
+
+function switchXoauth2Provider(next: XOAuth2ProviderType) {
+  const form = emailForm.value;
+  if (!form || form.xoauth2Provider === next) return;
+  form.xoauth2Provider = next;
+  clearXoauth2Account(form);
+}
 
 async function saveEmailSettings() {
   if (!emailForm.value) return;
