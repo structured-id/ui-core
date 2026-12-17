@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/structured-id/ui-core/compare/ui-admin-v0.11.0...ui-admin-v0.11.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **ui-admin:** clear the former mail account's values when it is switched ([#267](https://github.com/structured-id/ui-core/issues/267)) ([928427f](https://github.com/structured-id/ui-core/commit/928427f1fead3781ce081b42f67a4a5339cf2b04)), refs [#266](https://github.com/structured-id/ui-core/issues/266)
+
 ## [0.11.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.10.0...ui-admin-v0.11.0) (2026-12-15)
 
 
