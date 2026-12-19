@@ -4,6 +4,7 @@ const api = vi.hoisted(() => ({
   getConsent: vi.fn(),
   getFlowState: vi.fn(),
   submitConsent: vi.fn(),
+  presentHeld: vi.fn(),
 }));
 
 vi.mock("./useConsentApi", async (importOriginal) => ({
@@ -11,7 +12,10 @@ vi.mock("./useConsentApi", async (importOriginal) => ({
   getConsent: api.getConsent,
   getFlowState: api.getFlowState,
   submitConsent: api.submitConsent,
+  presentHeld: api.presentHeld,
 }));
+
+import { VECTOR_ROOT, vectorOpening } from "../../utils/profileTree.testing";
 
 import {
   AuthorizationStep,
@@ -91,7 +95,10 @@ describe("the consent review", () => {
       .mockResolvedValueOnce(review(2n, [EMAIL]));
     api.submitConsent
       .mockRejectedValueOnce(new Error("ABORTED"))
-      .mockResolvedValueOnce({ step: 2, continuationUri: "/continue" });
+      .mockResolvedValueOnce({
+        step: AuthorizationStep.APPROVED,
+        continuationUri: "/continue",
+      });
     api.getFlowState.mockResolvedValue(AWAITING);
     const c = useConsentReview(() => "op", leave);
     await c.load();
@@ -107,6 +114,7 @@ describe("the consent review", () => {
       review(2n, [EMAIL]),
       ConsentDecision.APPROVE,
       [{ name: "email", sharing: ClaimSharing.SUBSCRIBED }],
+      [],
     );
   });
 
@@ -145,20 +153,126 @@ describe("the consent review", () => {
     expect(api.submitConsent).toHaveBeenCalledOnce();
 
     api.getFlowState.mockResolvedValue({
-      step: 2,
+      step: AuthorizationStep.APPROVED,
       continuationUri: "/continue",
     });
     await c.checkAgain();
     expect(leave).toHaveBeenLastCalledWith({
-      step: 2,
+      step: AuthorizationStep.APPROVED,
       continuationUri: "/continue",
     });
+  });
+
+  // An approval presents each shared value the review opened for the site,
+  // checked against the reviewed root first; a value not shared is not
+  // presented. Bug prevented: the page sending a value the issuer's version
+  // does not commit to, or one the holder chose not to share.
+  it("presents only the shared values whose openings hold", async () => {
+    const given = await vectorOpening("given_name");
+    const phone = await vectorOpening("phone_number");
+    const shown = {
+      ...review(1n, [
+        { ...EMAIL, name: "given_name", value: "Dmitry", opening: given },
+        { ...PHONE, value: "+380501234567", opening: phone },
+      ]),
+      root: VECTOR_ROOT,
+    };
+    api.getConsent.mockResolvedValue(shown);
+    api.submitConsent.mockResolvedValue({
+      step: AuthorizationStep.APPROVED,
+      continuationUri: "/c",
+    });
+    const c = useConsentReview(() => "op", leave);
+    await c.load();
+    c.choices.phone_number = ClaimSharing.NONE;
+
+    await c.decide(ConsentDecision.APPROVE);
+
+    expect(api.submitConsent).toHaveBeenCalledWith(
+      shown,
+      ConsentDecision.APPROVE,
+      [
+        { name: "given_name", sharing: ClaimSharing.SUBSCRIBED },
+        { name: "phone_number", sharing: ClaimSharing.NONE },
+      ],
+      [given],
+    );
+  });
+
+  // An opening that does not lead to the reviewed root: nothing is sent and
+  // the holder is told nothing was shared.
+  it("sends no approval whose opening does not hold", async () => {
+    const given = await vectorOpening("given_name");
+    api.getConsent.mockResolvedValue({
+      ...review(1n, [
+        {
+          ...EMAIL,
+          name: "given_name",
+          value: "Mallory",
+          opening: { ...given, value: new TextEncoder().encode("Mallory") },
+        },
+      ]),
+      root: VECTOR_ROOT,
+    });
+    const c = useConsentReview(() => "op", leave);
+    await c.load();
+
+    await c.decide(ConsentDecision.APPROVE);
+
+    expect(api.submitConsent).not.toHaveBeenCalled();
+    expect(c.error.value).not.toBeNull();
+  });
+
+  // An operation the holder's consent already covers asks for nothing: its
+  // held values are presented without a review, once their openings lead to
+  // the held root, and the page follows the continuation. Bug prevented: a
+  // choice shown or a decision recorded for a standing consent.
+  it("presents a held disclosure without a review", async () => {
+    const given = await vectorOpening("given_name");
+    const held = {
+      ...review(1n, []),
+      step: AuthorizationStep.AWAITING_PRESENTATION,
+      presentation: { revision: 2n, root: VECTOR_ROOT, shared: [given] },
+    };
+    api.getConsent.mockResolvedValue(held);
+    const presented = {
+      step: AuthorizationStep.PRESENTED,
+      continuationUri: "/c",
+    };
+    api.presentHeld.mockResolvedValue(presented);
+    const c = useConsentReview(() => "op", leave);
+    await c.load();
+
+    expect(api.presentHeld).toHaveBeenCalledWith(held);
+    expect(api.submitConsent).not.toHaveBeenCalled();
+    expect(c.review.value).toBeNull();
+    expect(leave).toHaveBeenLastCalledWith(presented);
+  });
+
+  // A held value whose opening does not lead to the held root is never
+  // presented.
+  it("presents nothing whose opening does not hold", async () => {
+    const given = await vectorOpening("given_name");
+    api.getConsent.mockResolvedValue({
+      ...review(1n, []),
+      step: AuthorizationStep.AWAITING_PRESENTATION,
+      presentation: {
+        revision: 2n,
+        root: VECTOR_ROOT,
+        shared: [{ ...given, leafIndex: 3 }],
+      },
+    });
+    const c = useConsentReview(() => "op", leave);
+    await c.load();
+
+    expect(api.presentHeld).not.toHaveBeenCalled();
+    expect(c.failure.value).not.toBeNull();
   });
 
   // A state that neither continues nor ends the operation is a failure.
   it("fails a decided state that says nowhere to go", async () => {
     api.getConsent.mockResolvedValue(review(1n, [EMAIL]));
-    api.submitConsent.mockResolvedValue({ step: 2 });
+    api.submitConsent.mockResolvedValue({ step: AuthorizationStep.APPROVED });
     const c = useConsentReview(() => "op", leave);
     await c.load();
 

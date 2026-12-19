@@ -17,16 +17,60 @@ import {
   type ClaimChoice,
   type ConsentClaim,
   type ConsentDetails,
+  type FieldOpening,
   type FlowState,
 } from "@structured-id/proto/sid/v1/authn/auth_flow";
 import { ClaimRequestLevel } from "@structured-id/proto/sid/v1/common/claims";
+import { opensAt } from "../../utils/profileTree";
 
 function client(): AuthFlowServiceClient {
   return new AuthFlowServiceClient(getTransport());
 }
 
 export { AuthorizationStep, ClaimSharing, ConsentDecision };
-export type { ClaimChoice, ConsentClaim, ConsentDetails, FlowState };
+export type {
+  ClaimChoice,
+  ConsentClaim,
+  ConsentDetails,
+  FieldOpening,
+  FlowState,
+};
+
+/**
+ * Whether every one of `openings` opens its value at `root`, checked here
+ * before anything is presented: a value the issuer's version does not commit
+ * to is never sent on.
+ */
+export async function openingsHold(
+  root: Uint8Array,
+  openings: FieldOpening[],
+): Promise<boolean> {
+  for (const opening of openings) {
+    if (!(await opensAt(root, opening))) return false;
+  }
+  return true;
+}
+
+/**
+ * The openings an approval of `review` with `choices` presents, in ascending
+ * order of name: each value shared that the review opened for the site.
+ */
+export function presentedOpenings(
+  review: ConsentDetails,
+  choices: ClaimChoice[],
+): FieldOpening[] {
+  return review.claims
+    .filter(
+      (claim) =>
+        claim.opening !== undefined &&
+        choices.some(
+          (choice) =>
+            choice.name === claim.name && choice.sharing !== ClaimSharing.NONE,
+        ),
+    )
+    .map((claim) => claim.opening as FieldOpening)
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
 
 export { ClaimRequestLevel };
 
@@ -114,20 +158,41 @@ export async function getConsent(reference: string): Promise<ConsentDetails> {
 
 /**
  * Record `decision` on the revision `review` showed, with one choice per
- * reviewed claim for an approval. A repeated identical decision answers the
- * committed state.
+ * reviewed claim for an approval and the openings of the values it presents,
+ * checked by the caller. A repeated identical decision answers the committed
+ * state.
  */
 export async function submitConsent(
   review: ConsentDetails,
   decision: ConsentDecision,
   choices: ClaimChoice[],
+  presented: FieldOpening[] = [],
 ): Promise<FlowState> {
+  const approve = decision === ConsentDecision.APPROVE;
   const { response } = await client().submitConsent({
     operationId: review.operationId,
     revision: review.revision,
     csrfToken: review.csrfToken,
     decision,
-    choices: decision === ConsentDecision.APPROVE ? choices : [],
+    choices: approve ? choices : [],
+    presented: approve ? presented : [],
+  });
+  return response;
+}
+
+/**
+ * Present the held disclosure of `review`, an operation awaiting only that:
+ * no decision, the openings it gave, checked by the caller. A repeat answers
+ * the committed state.
+ */
+export async function presentHeld(review: ConsentDetails): Promise<FlowState> {
+  const { response } = await client().submitConsent({
+    operationId: review.operationId,
+    revision: review.revision,
+    csrfToken: review.csrfToken,
+    decision: ConsentDecision.UNSPECIFIED,
+    choices: [],
+    presented: review.presentation?.shared ?? [],
   });
   return response;
 }

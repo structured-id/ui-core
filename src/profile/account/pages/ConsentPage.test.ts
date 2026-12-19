@@ -47,6 +47,7 @@ const query: Record<string, string> = {};
 vi.mock("vue-router", () => ({ useRoute: () => ({ query }) }));
 
 import ConsentPage from "./ConsentPage.vue";
+import { AuthorizationStep } from "../../composables/useConsentApi";
 
 const OPERATION = "0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d9e";
 
@@ -186,7 +187,7 @@ describe("ConsentPage", () => {
   it("approves with the sharing chosen for each claim and continues", async () => {
     api.getConsent.mockResolvedValue(REVIEW);
     api.submitConsent.mockResolvedValue({
-      step: 2,
+      step: AuthorizationStep.APPROVED,
       continuationUri: "https://sid.example.com/oauth2/authorize?op=x",
     });
     const w = mountPage();
@@ -199,10 +200,15 @@ describe("ConsentPage", () => {
     await action(w, "Allow").trigger("click");
     await flushPromises();
 
-    expect(api.submitConsent).toHaveBeenCalledWith(REVIEW, DECISION.APPROVE, [
-      { name: "email", sharing: SHARING.SUBSCRIBED },
-      { name: "phone_number", sharing: SHARING.NONE },
-    ]);
+    expect(api.submitConsent).toHaveBeenCalledWith(
+      REVIEW,
+      DECISION.APPROVE,
+      [
+        { name: "email", sharing: SHARING.SUBSCRIBED },
+        { name: "phone_number", sharing: SHARING.NONE },
+      ],
+      [],
+    );
     expect(assign).toHaveBeenCalledWith(
       "https://sid.example.com/oauth2/authorize?op=x",
     );
@@ -217,7 +223,7 @@ describe("ConsentPage", () => {
   it("shows each sharing by what it means and submits the one chosen", async () => {
     api.getConsent.mockResolvedValue({ ...REVIEW, claims: [EMAIL, NAME] });
     api.submitConsent.mockResolvedValue({
-      step: 2,
+      step: AuthorizationStep.APPROVED,
       continuationUri: "https://sid.example.com/oauth2/authorize?op=x",
     });
     const w = mountPage();
@@ -273,7 +279,7 @@ describe("ConsentPage", () => {
   it("refuses to follow a continuation to another origin", async () => {
     api.getConsent.mockResolvedValue(REVIEW);
     api.submitConsent.mockResolvedValue({
-      step: 3,
+      step: AuthorizationStep.DENIED,
       continuationUri: "https://evil.example.org/x",
     });
     const w = mountPage();
@@ -291,7 +297,7 @@ describe("ConsentPage", () => {
   it("continues an operation already decided", async () => {
     api.getConsent.mockRejectedValue(new Error("FAILED_PRECONDITION"));
     api.getFlowState.mockResolvedValue({
-      step: 2,
+      step: AuthorizationStep.APPROVED,
       continuationUri: "https://sid.example.com/oauth2/authorize?op=y",
     });
     mountPage();
@@ -310,8 +316,8 @@ describe("ConsentPage", () => {
   // Regression (seen in a browser): the page of a completed request said
   // "You have not given consent to this site."
   it.each([
-    [4, "already completed"],
-    [5, "has expired"],
+    [AuthorizationStep.COMPLETED, "already completed"],
+    [AuthorizationStep.EXPIRED, "has expired"],
   ])("says what a finished request's state %i means", async (step, told) => {
     api.getConsent.mockRejectedValue(new Error("NOT_FOUND"));
     api.getFlowState.mockResolvedValue({ step, continuationUri: "" });
@@ -329,7 +335,10 @@ describe("ConsentPage", () => {
   it("ends a decision on a request completed elsewhere with its state", async () => {
     api.getConsent.mockResolvedValue(REVIEW);
     api.submitConsent.mockRejectedValue(new Error("FAILED_PRECONDITION"));
-    api.getFlowState.mockResolvedValue({ step: 4, continuationUri: "" });
+    api.getFlowState.mockResolvedValue({
+      step: AuthorizationStep.COMPLETED,
+      continuationUri: "",
+    });
     const w = mountPage();
     await flushPromises();
     await choose(w, 1, "Don't share");
@@ -356,7 +365,7 @@ describe("ConsentPage", () => {
       claims: [EMAIL, missing("given_name", 3), missing("family_name", 3)],
     });
     api.submitConsent.mockResolvedValue({
-      step: 2,
+      step: AuthorizationStep.APPROVED,
       continuationUri: "https://sid.example.com/oauth2/authorize?op=x",
     });
     const w = mountPage();
@@ -419,7 +428,7 @@ describe("ConsentPage", () => {
     api.getConsent.mockResolvedValue({ ...REVIEW, claims: [EMAIL] });
     api.submitConsent.mockRejectedValue(new Error("UNAVAILABLE"));
     api.getFlowState.mockResolvedValue({
-      step: 2,
+      step: AuthorizationStep.APPROVED,
       continuationUri: "https://sid.example.com/oauth2/authorize?op=late",
     });
     const w = mountPage();
@@ -439,7 +448,9 @@ describe("ConsentPage", () => {
   it("keeps the review when the decision was not recorded", async () => {
     api.getConsent.mockResolvedValue({ ...REVIEW, claims: [EMAIL] });
     api.submitConsent.mockRejectedValue(new Error("ABORTED"));
-    api.getFlowState.mockResolvedValue({ step: 1 });
+    api.getFlowState.mockResolvedValue({
+      step: AuthorizationStep.AWAITING_CONSENT,
+    });
     const w = mountPage();
     await flushPromises();
 
@@ -469,10 +480,12 @@ describe("ConsentPage", () => {
     api.submitConsent
       .mockRejectedValueOnce(new Error("ABORTED"))
       .mockResolvedValueOnce({
-        step: 2,
+        step: AuthorizationStep.APPROVED,
         continuationUri: "https://sid.example.com/oauth2/authorize?op=y",
       });
-    api.getFlowState.mockResolvedValue({ step: 1 });
+    api.getFlowState.mockResolvedValue({
+      step: AuthorizationStep.AWAITING_CONSENT,
+    });
     const w = mountPage();
     await flushPromises();
     await choose(w, 1, "Share once");
@@ -498,6 +511,7 @@ describe("ConsentPage", () => {
         { name: "email", sharing: SHARING.SUBSCRIBED },
         { name: "phone_number", sharing: SHARING.NONE },
       ],
+      [],
     );
   });
 
@@ -510,10 +524,12 @@ describe("ConsentPage", () => {
     api.submitConsent
       .mockRejectedValueOnce(new Error("ABORTED"))
       .mockResolvedValueOnce({
-        step: 2,
+        step: AuthorizationStep.APPROVED,
         continuationUri: "https://sid.example.com/oauth2/authorize?op=z",
       });
-    api.getFlowState.mockResolvedValue({ step: 1 });
+    api.getFlowState.mockResolvedValue({
+      step: AuthorizationStep.AWAITING_CONSENT,
+    });
     const w = mountPage();
     await flushPromises();
     await choose(w, 1, "Share once");
@@ -527,6 +543,7 @@ describe("ConsentPage", () => {
       { ...REVIEW, revision: 4n, claims: [EMAIL] },
       DECISION.APPROVE,
       [{ name: "email", sharing: SHARING.SUBSCRIBED }],
+      [],
     );
   });
 
@@ -537,7 +554,9 @@ describe("ConsentPage", () => {
       .mockResolvedValueOnce({ ...REVIEW, claims: [EMAIL] })
       .mockRejectedValueOnce(new Error("UNAVAILABLE"));
     api.submitConsent.mockRejectedValueOnce(new Error("ABORTED"));
-    api.getFlowState.mockResolvedValue({ step: 1 });
+    api.getFlowState.mockResolvedValue({
+      step: AuthorizationStep.AWAITING_CONSENT,
+    });
     const w = mountPage();
     await flushPromises();
     await action(w, "Allow").trigger("click");
@@ -571,7 +590,7 @@ describe("ConsentPage", () => {
     expect(assign).not.toHaveBeenCalled();
 
     api.getFlowState.mockResolvedValue({
-      step: 2,
+      step: AuthorizationStep.APPROVED,
       continuationUri: "https://sid.example.com/oauth2/authorize?op=found",
     });
     await action(w, "Check again").trigger("click");
@@ -598,7 +617,9 @@ describe("ConsentPage", () => {
     api.getConsent.mockReturnValueOnce(
       new Promise((resolve) => (deliver = resolve)),
     );
-    api.getFlowState.mockResolvedValue({ step: 1 });
+    api.getFlowState.mockResolvedValue({
+      step: AuthorizationStep.AWAITING_CONSENT,
+    });
     await action(w, "Check again").trigger("click");
     await flushPromises();
 
@@ -623,7 +644,9 @@ describe("ConsentPage", () => {
     await action(w, "Allow").trigger("click");
     await flushPromises();
 
-    api.getFlowState.mockResolvedValue({ step: 1 });
+    api.getFlowState.mockResolvedValue({
+      step: AuthorizationStep.AWAITING_CONSENT,
+    });
     await action(w, "Check again").trigger("click");
     await flushPromises();
 

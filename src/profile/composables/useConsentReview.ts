@@ -14,6 +14,9 @@ import {
   consentReviewParts,
   getConsent,
   getFlowState,
+  openingsHold,
+  presentHeld,
+  presentedOpenings,
   submitConsent,
   type ConsentDetails,
   type FlowState,
@@ -82,6 +85,10 @@ export function useConsentReview(reference: () => string, leave: ConsentLeave) {
     for (const name of Object.keys(choices)) delete choices[name];
     try {
       const details = await getConsent(reference());
+      if (details.step === AuthorizationStep.AWAITING_PRESENTATION) {
+        await present(details);
+        return;
+      }
       for (const claim of consentReviewParts(details).offered) {
         if (claim.allowed.length === 1) choices[claim.name] = claim.allowed[0];
       }
@@ -103,13 +110,33 @@ export function useConsentReview(reference: () => string, leave: ConsentLeave) {
   }
 
   /**
+   * Present the held disclosure `details` gives, an operation the holder's
+   * consent already covers: nothing is shown and nothing is chosen. Each
+   * value is presented only once its opening leads to the root it is
+   * presented from; otherwise nothing is sent.
+   */
+  async function present(details: ConsentDetails) {
+    const held = details.presentation;
+    if (!held || !(await openingsHold(held.root, held.shared))) {
+      failure.value = "Your details could not be checked for this sign-in";
+      return;
+    }
+    settle(await presentHeld(details));
+  }
+
+  /**
    * Whether the operation was decided after a decision whose answer did not
    * arrive: the page then follows its state. Throws when the state cannot be
    * read.
    */
   async function decided(): Promise<boolean> {
     const state = await getFlowState(reference());
-    if (state.step === AuthorizationStep.AWAITING_CONSENT) return false;
+    if (
+      state.step === AuthorizationStep.AWAITING_CONSENT ||
+      state.step === AuthorizationStep.AWAITING_PRESENTATION
+    ) {
+      return false;
+    }
     settle(state);
     return true;
   }
@@ -120,18 +147,24 @@ export function useConsentReview(reference: () => string, leave: ConsentLeave) {
     if (!shown || unconfirmed.value || deciding.value !== null) return;
     deciding.value = decision;
     error.value = null;
+    // A value the review shows without a choice is not shared.
+    const chosen = shown.claims.map((claim) => ({
+      name: claim.name,
+      sharing: choices[claim.name] ?? ClaimSharing.NONE,
+    }));
+    // Each value an approval presents to the site is checked against the
+    // root of the version reviewed before it is sent.
+    const presented =
+      decision === ConsentDecision.APPROVE
+        ? presentedOpenings(shown, chosen)
+        : [];
+    if (presented.length > 0 && !(await openingsHold(shown.root, presented))) {
+      error.value = "Your details could not be checked. Nothing was shared.";
+      deciding.value = null;
+      return;
+    }
     try {
-      settle(
-        await submitConsent(
-          shown,
-          decision,
-          // A value the review shows without a choice is not shared.
-          shown.claims.map((claim) => ({
-            name: claim.name,
-            sharing: choices[claim.name] ?? ClaimSharing.NONE,
-          })),
-        ),
-      );
+      settle(await submitConsent(shown, decision, chosen, presented));
     } catch (e) {
       // The answer may have been lost after the decision was recorded: the
       // operation's state says whether it stands, never this failure.

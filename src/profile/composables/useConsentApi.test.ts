@@ -49,6 +49,8 @@ function review(): ConsentDetails {
     scopes: ["openid", "email"],
     claims: [],
     identityDisplayName: "Alice",
+    step: AuthorizationStep.AWAITING_CONSENT,
+    root: new Uint8Array(),
   };
 }
 
@@ -98,12 +100,26 @@ describe("useConsentApi", () => {
       csrfToken: new Uint8Array([1, 2, 3]),
       decision: ConsentDecision.APPROVE,
       choices,
+      presented: [],
     });
     expect(state.step).toBe(AuthorizationStep.APPROVED);
 
-    await submitConsent(review(), ConsentDecision.DENY, choices);
+    // A denial presents nothing, whatever was passed.
+    const opening = {
+      name: "email",
+      schemaVersion: "v1",
+      value: new Uint8Array([1]),
+      salt: new Uint8Array(32),
+      leafIndex: 0,
+      siblings: [],
+    };
+    await submitConsent(review(), ConsentDecision.DENY, choices, [opening]);
     expect(mockSubmitConsent).toHaveBeenLastCalledWith(
-      expect.objectContaining({ decision: ConsentDecision.DENY, choices: [] }),
+      expect.objectContaining({
+        decision: ConsentDecision.DENY,
+        choices: [],
+        presented: [],
+      }),
     );
   });
 
