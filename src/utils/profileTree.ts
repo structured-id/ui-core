@@ -18,7 +18,9 @@
 
 const FIELD_LABEL = new TextEncoder().encode("StructuredID-ProfileField-v1");
 
-/** The depth of the shallowest tree: at least 16 leaves. */
+/** The fewest leaves a Profile tree has. */
+export const MIN_LEAVES = 16;
+/** The depth of the shallowest tree: at least {@link MIN_LEAVES} leaves. */
 const MIN_DEPTH = 4;
 /** The deepest tree a path is accepted for: a leaf count fits in a U32. */
 const MAX_DEPTH = 31;
@@ -79,10 +81,24 @@ export async function fieldLeaf(
   );
 }
 
+/** The tree node over `leaf` (RFC 6962 §2.1). */
+export function leafNode(leaf: Uint8Array): Promise<Uint8Array> {
+  return sha256(Uint8Array.of(0x00), leaf);
+}
+
+/** The tree node over `left` and `right` (RFC 6962 §2.1). */
+export function innerNode(
+  left: Uint8Array,
+  right: Uint8Array,
+): Promise<Uint8Array> {
+  return sha256(Uint8Array.of(0x01), left, right);
+}
+
 /**
  * Whether `leaf` is the leaf at `index` of the tree whose root is `root`, by
  * the sibling hashes `siblings` from the leaf up. The path's length is the
- * tree's depth, with `index` inside the tree it states.
+ * tree's depth, with `index` inside the tree it states, and every hash is 32
+ * bytes.
  */
 export async function included(
   root: Uint8Array,
@@ -95,14 +111,16 @@ export async function included(
   if (!Number.isInteger(index) || index < 0 || index >= 2 ** depth) {
     return false;
   }
-  if (siblings.some((s) => s.length !== HASH_LEN)) return false;
-  let node = await sha256(Uint8Array.of(0x00), leaf);
+  if (leaf.length !== HASH_LEN || siblings.some((s) => s.length !== HASH_LEN)) {
+    return false;
+  }
+  let node = await leafNode(leaf);
   let at = index;
   for (const sibling of siblings) {
     node =
       at % 2 === 0
-        ? await sha256(Uint8Array.of(0x01), node, sibling)
-        : await sha256(Uint8Array.of(0x01), sibling, node);
+        ? await innerNode(node, sibling)
+        : await innerNode(sibling, node);
     at = Math.floor(at / 2);
   }
   return equal(node, root);

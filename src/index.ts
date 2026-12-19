@@ -81,6 +81,13 @@ export {
   type PasskeyRequest,
   base32,
   totpKeyUri,
+  MIN_LEAVES,
+  fieldLeaf,
+  included,
+  innerNode,
+  leafNode,
+  opensAt,
+  type FieldOpening as ProfileFieldOpening,
 } from "./utils";
 
 export {

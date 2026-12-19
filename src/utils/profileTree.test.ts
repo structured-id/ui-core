@@ -58,5 +58,15 @@ describe("the Profile tree check", () => {
     expect(await included(VECTOR_ROOT, VECTOR_LEAVES[0], -1, siblings)).toBe(
       false,
     );
+    // A leaf or a sibling that is not a 32-byte hash proves nothing either.
+    expect(
+      await included(VECTOR_ROOT, VECTOR_LEAVES[0].slice(1), 0, siblings),
+    ).toBe(false);
+    expect(
+      await included(VECTOR_ROOT, VECTOR_LEAVES[0], 0, [
+        siblings[0].slice(1),
+        ...siblings.slice(1),
+      ]),
+    ).toBe(false);
   });
 });
