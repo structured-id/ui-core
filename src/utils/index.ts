@@ -37,6 +37,8 @@ export {
   innerNode,
   leafNode,
   opensAt,
+  placedAt,
+  type FieldInclusion,
   type FieldOpening,
 } from "./profileTree";
 

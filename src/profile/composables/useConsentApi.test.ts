@@ -5,11 +5,14 @@ import {
   ClaimRequestLevel,
   ClaimSharing,
   ConsentDecision,
+  confirmsAlone,
   consentClaimLabel,
+  consentConfirmationLabel,
   consentReviewParts,
   consentSharingLabel,
   getConsent,
   getFlowState,
+  presentedInclusions,
   submitConsent,
   type ConsentClaim,
   type ConsentDetails,
@@ -101,6 +104,7 @@ describe("useConsentApi", () => {
       decision: ConsentDecision.APPROVE,
       choices,
       presented: [],
+      attested: [],
     });
     expect(state.step).toBe(AuthorizationStep.APPROVED);
 
@@ -113,13 +117,68 @@ describe("useConsentApi", () => {
       leafIndex: 0,
       siblings: [],
     };
-    await submitConsent(review(), ConsentDecision.DENY, choices, [opening]);
+    const place = {
+      name: "email",
+      schemaVersion: "v1",
+      commitment: new Uint8Array(32),
+      leafIndex: 0,
+      siblings: [],
+    };
+    await submitConsent(
+      review(),
+      ConsentDecision.DENY,
+      choices,
+      [opening],
+      [place],
+    );
     expect(mockSubmitConsent).toHaveBeenLastCalledWith(
       expect.objectContaining({
         decision: ConsentDecision.DENY,
         choices: [],
         presented: [],
+        attested: [],
       }),
+    );
+  });
+
+  // A confirmation presented without its value is offered, never a missing
+  // value, and an approval presents its place, sorted by name, only when it
+  // is shared. Bug prevented: a required confirmation blocking the approval,
+  // or a place sent for a confirmation the holder declined.
+  it("offers and presents a confirmation by its place", () => {
+    const place = {
+      name: "email",
+      schemaVersion: "v1",
+      commitment: new Uint8Array(32),
+      leafIndex: 1,
+      siblings: [],
+    };
+    const confirmed = {
+      name: "email",
+      level: ClaimRequestLevel.REQUIRED,
+      allowed: [ClaimSharing.STATIC],
+      type: 1,
+      inclusion: place,
+    };
+    const shown = { ...review(), claims: [confirmed] } as never;
+    expect(consentReviewParts(shown)).toEqual({
+      offered: [confirmed],
+      absent: [],
+      requiredMissing: [],
+    });
+    expect(confirmsAlone(confirmed as never)).toBe(true);
+    expect(
+      presentedInclusions(shown, [
+        { name: "email", sharing: ClaimSharing.STATIC },
+      ]),
+    ).toEqual([place]);
+    expect(
+      presentedInclusions(shown, [
+        { name: "email", sharing: ClaimSharing.NONE },
+      ]),
+    ).toEqual([]);
+    expect(consentConfirmationLabel("email")).toBe(
+      "Email verified · address not shared",
     );
   });
 

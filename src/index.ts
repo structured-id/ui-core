@@ -87,6 +87,8 @@ export {
   innerNode,
   leafNode,
   opensAt,
+  placedAt,
+  type FieldInclusion as ProfileFieldInclusion,
   type FieldOpening as ProfileFieldOpening,
 } from "./utils";
 

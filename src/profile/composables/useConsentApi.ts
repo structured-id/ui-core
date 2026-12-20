@@ -17,11 +17,12 @@ import {
   type ClaimChoice,
   type ConsentClaim,
   type ConsentDetails,
+  type FieldInclusion,
   type FieldOpening,
   type FlowState,
 } from "@structured-id/proto/sid/v1/authn/auth_flow";
 import { ClaimRequestLevel } from "@structured-id/proto/sid/v1/common/claims";
-import { opensAt } from "../../utils/profileTree";
+import { opensAt, placedAt } from "../../utils/profileTree";
 
 function client(): AuthFlowServiceClient {
   return new AuthFlowServiceClient(getTransport());
@@ -32,9 +33,55 @@ export type {
   ClaimChoice,
   ConsentClaim,
   ConsentDetails,
+  FieldInclusion,
   FieldOpening,
   FlowState,
 };
+
+/**
+ * Whether every one of `inclusions` places its commitment at `root`, checked
+ * here before anything is presented: a confirmation the issuer's version
+ * does not commit to is never sent on.
+ */
+export async function inclusionsHold(
+  root: Uint8Array,
+  inclusions: FieldInclusion[],
+): Promise<boolean> {
+  for (const inclusion of inclusions) {
+    if (!(await placedAt(root, inclusion))) return false;
+  }
+  return true;
+}
+
+/**
+ * Whether `claim` is a confirmation the site receives without its value:
+ * the review gives its place and no value.
+ */
+export function confirmsAlone(claim: ConsentClaim): boolean {
+  return claim.inclusion !== undefined && claim.value === undefined;
+}
+
+/**
+ * The places an approval of `review` with `choices` presents, in ascending
+ * order of name: each confirmation shared that the review placed for the
+ * site, without its value.
+ */
+export function presentedInclusions(
+  review: ConsentDetails,
+  choices: ClaimChoice[],
+): FieldInclusion[] {
+  return review.claims
+    .filter(
+      (claim) =>
+        claim.inclusion !== undefined &&
+        choices.some(
+          (choice) =>
+            choice.name === claim.name && choice.sharing !== ClaimSharing.NONE,
+        ),
+    )
+    .map((claim) => claim.inclusion as FieldInclusion)
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
 
 /**
  * Whether every one of `openings` opens its value at `root`, checked here
@@ -76,7 +123,10 @@ export { ClaimRequestLevel };
 
 /** A review as a page shows it; every reviewed claim is in exactly one part. */
 export interface ConsentReviewParts {
-  /** Claims approving can share: the profile holds a value for each. */
+  /**
+   * Claims approving can share: the profile holds a value for each, or its
+   * source confirms it without the value.
+   */
   offered: ConsentClaim[];
   /**
    * Claims the client asked for, can do without, and will not receive: the
@@ -98,7 +148,9 @@ export function consentReviewParts(review: ConsentDetails): ConsentReviewParts {
     requiredMissing: [],
   };
   for (const claim of review.claims) {
-    if (claim.value !== undefined) parts.offered.push(claim);
+    // A confirmation presented without its value is approvable by its place.
+    if (claim.value !== undefined || confirmsAlone(claim))
+      parts.offered.push(claim);
     else if (claim.level === ClaimRequestLevel.REQUIRED)
       parts.requiredMissing.push(claim);
     else parts.absent.push(claim);
@@ -120,6 +172,20 @@ const CLAIM_LABELS: Record<string, string> = {
 /** How claim `name` is shown to the user; an unknown claim keeps its name. */
 export function consentClaimLabel(name: string): string {
   return CLAIM_LABELS[name] ?? name;
+}
+
+/** What the site does not receive with a confirmation of claim `name`. */
+const WITHHELD: Record<string, string> = {
+  email: "address",
+  phone_number: "number",
+};
+
+/**
+ * How a confirmation of claim `name` presented without its value is shown:
+ * what the site learns, and that the value stays with the holder.
+ */
+export function consentConfirmationLabel(name: string): string {
+  return `${consentClaimLabel(name)} verified · ${WITHHELD[name] ?? "value"} not shared`;
 }
 
 /**
@@ -158,15 +224,16 @@ export async function getConsent(reference: string): Promise<ConsentDetails> {
 
 /**
  * Record `decision` on the revision `review` showed, with one choice per
- * reviewed claim for an approval and the openings of the values it presents,
- * checked by the caller. A repeated identical decision answers the committed
- * state.
+ * reviewed claim for an approval, the openings of the values it presents and
+ * the places of the confirmations it presents without value, both checked by
+ * the caller. A repeated identical decision answers the committed state.
  */
 export async function submitConsent(
   review: ConsentDetails,
   decision: ConsentDecision,
   choices: ClaimChoice[],
   presented: FieldOpening[] = [],
+  attested: FieldInclusion[] = [],
 ): Promise<FlowState> {
   const approve = decision === ConsentDecision.APPROVE;
   const { response } = await client().submitConsent({
@@ -176,14 +243,15 @@ export async function submitConsent(
     decision,
     choices: approve ? choices : [],
     presented: approve ? presented : [],
+    attested: approve ? attested : [],
   });
   return response;
 }
 
 /**
  * Present the held disclosure of `review`, an operation awaiting only that:
- * no decision, the openings it gave, checked by the caller. A repeat answers
- * the committed state.
+ * no decision, the openings and places it gave, checked by the caller. A
+ * repeat answers the committed state.
  */
 export async function presentHeld(review: ConsentDetails): Promise<FlowState> {
   const { response } = await client().submitConsent({
@@ -193,6 +261,7 @@ export async function presentHeld(review: ConsentDetails): Promise<FlowState> {
     decision: ConsentDecision.UNSPECIFIED,
     choices: [],
     presented: review.presentation?.shared ?? [],
+    attested: review.presentation?.attested ?? [],
   });
   return response;
 }

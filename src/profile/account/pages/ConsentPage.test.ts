@@ -37,7 +37,9 @@ vi.mock("../../index", async () => {
     ClaimSharing: consent.ClaimSharing,
     ConsentDecision: consent.ConsentDecision,
     AuthorizationStep: consent.AuthorizationStep,
+    confirmsAlone: consent.confirmsAlone,
     consentClaimLabel: consent.consentClaimLabel,
+    consentConfirmationLabel: consent.consentConfirmationLabel,
     consentSharingLabel: consent.consentSharingLabel,
     useConsentReview: review.useConsentReview,
   };
@@ -207,6 +209,7 @@ describe("ConsentPage", () => {
         { name: "email", sharing: SHARING.SUBSCRIBED },
         { name: "phone_number", sharing: SHARING.NONE },
       ],
+      [],
       [],
     );
     expect(assign).toHaveBeenCalledWith(
@@ -420,6 +423,42 @@ describe("ConsentPage", () => {
     expect(action(w, "Deny").attributes("disabled")).toBeUndefined();
   });
 
+  // A required confirmation the site receives without the address is shown
+  // as what it is, approvable, never as a missing value; the address does not
+  // appear. Bug prevented: a confirmation alone read as a value the profile
+  // lacks, blocking the approval it asks for.
+  it("shows a confirmation without its value as verified and approvable", async () => {
+    api.getConsent.mockResolvedValue({
+      ...REVIEW,
+      claims: [
+        {
+          name: "email",
+          level: 1,
+          allowed: [SHARING.STATIC],
+          type: 1,
+          inclusion: {
+            name: "email",
+            schemaVersion: "v1",
+            commitment: new Uint8Array(32),
+            leafIndex: 1,
+            siblings: [],
+          },
+        },
+      ],
+    });
+    const w = mountPage();
+    await flushPromises();
+
+    expect(w.find('[data-test="consent-confirmation"]').text()).toBe(
+      "Email verified · address not shared",
+    );
+    expect(w.find('[data-test="consent-required-missing"]').exists()).toBe(
+      false,
+    );
+    expect(w.text()).not.toContain("@");
+    expect(action(w, "Allow").attributes("disabled")).toBeUndefined();
+  });
+
   // A decision whose answer was lost may have been recorded: the
   // operation's state decides, and a recorded decision continues at the
   // issuer.
@@ -512,6 +551,7 @@ describe("ConsentPage", () => {
         { name: "phone_number", sharing: SHARING.NONE },
       ],
       [],
+      [],
     );
   });
 
@@ -543,6 +583,7 @@ describe("ConsentPage", () => {
       { ...REVIEW, revision: 4n, claims: [EMAIL] },
       DECISION.APPROVE,
       [{ name: "email", sharing: SHARING.SUBSCRIBED }],
+      [],
       [],
     );
   });

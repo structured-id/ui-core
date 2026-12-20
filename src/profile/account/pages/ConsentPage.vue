@@ -80,8 +80,16 @@
         <q-list dense>
           <q-item v-for="claim in parts.offered" :key="claim.name">
             <q-item-section>
-              <q-item-label>{{ consentClaimLabel(claim.name) }}</q-item-label>
-              <q-item-label caption>{{ claim.value }}</q-item-label>
+              <q-item-label
+                v-if="confirmsAlone(claim)"
+                data-test="consent-confirmation"
+              >
+                {{ consentConfirmationLabel(claim.name) }}
+              </q-item-label>
+              <template v-else>
+                <q-item-label>{{ consentClaimLabel(claim.name) }}</q-item-label>
+                <q-item-label caption>{{ claim.value }}</q-item-label>
+              </template>
               <q-item-label v-if="claim.justification" caption>
                 {{ claim.justification }}
               </q-item-label>
@@ -142,7 +150,9 @@ import { useRoute } from "vue-router";
 import {
   AuthorizationStep,
   ConsentDecision,
+  confirmsAlone,
   consentClaimLabel,
+  consentConfirmationLabel,
   consentSharingLabel,
   useConsentReview,
   type ConsentClaim,

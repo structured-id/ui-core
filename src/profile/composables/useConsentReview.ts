@@ -14,8 +14,10 @@ import {
   consentReviewParts,
   getConsent,
   getFlowState,
+  inclusionsHold,
   openingsHold,
   presentHeld,
+  presentedInclusions,
   presentedOpenings,
   submitConsent,
   type ConsentDetails,
@@ -113,11 +115,16 @@ export function useConsentReview(reference: () => string, leave: ConsentLeave) {
    * Present the held disclosure `details` gives, an operation the holder's
    * consent already covers: nothing is shown and nothing is chosen. Each
    * value is presented only once its opening leads to the root it is
-   * presented from; otherwise nothing is sent.
+   * presented from, and each confirmation only once its place does;
+   * otherwise nothing is sent.
    */
   async function present(details: ConsentDetails) {
     const held = details.presentation;
-    if (!held || !(await openingsHold(held.root, held.shared))) {
+    if (
+      !held ||
+      !(await openingsHold(held.root, held.shared)) ||
+      !(await inclusionsHold(held.root, held.attested))
+    ) {
       failure.value = "Your details could not be checked for this sign-in";
       return;
     }
@@ -152,19 +159,21 @@ export function useConsentReview(reference: () => string, leave: ConsentLeave) {
       name: claim.name,
       sharing: choices[claim.name] ?? ClaimSharing.NONE,
     }));
-    // Each value an approval presents to the site is checked against the
-    // root of the version reviewed before it is sent.
-    const presented =
-      decision === ConsentDecision.APPROVE
-        ? presentedOpenings(shown, chosen)
-        : [];
-    if (presented.length > 0 && !(await openingsHold(shown.root, presented))) {
+    // Each value and each confirmation an approval presents to the site is
+    // checked against the root of the version reviewed before it is sent.
+    const approve = decision === ConsentDecision.APPROVE;
+    const presented = approve ? presentedOpenings(shown, chosen) : [];
+    const attested = approve ? presentedInclusions(shown, chosen) : [];
+    if (
+      !(await openingsHold(shown.root, presented)) ||
+      !(await inclusionsHold(shown.root, attested))
+    ) {
       error.value = "Your details could not be checked. Nothing was shared.";
       deciding.value = null;
       return;
     }
     try {
-      settle(await submitConsent(shown, decision, chosen, presented));
+      settle(await submitConsent(shown, decision, chosen, presented, attested));
     } catch (e) {
       // The answer may have been lost after the decision was recorded: the
       // operation's state says whether it stands, never this failure.

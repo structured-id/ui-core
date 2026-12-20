@@ -15,7 +15,11 @@ vi.mock("./useConsentApi", async (importOriginal) => ({
   presentHeld: api.presentHeld,
 }));
 
-import { VECTOR_ROOT, vectorOpening } from "../../utils/profileTree.testing";
+import {
+  VECTOR_ROOT,
+  vectorInclusion,
+  vectorOpening,
+} from "../../utils/profileTree.testing";
 
 import {
   AuthorizationStep,
@@ -115,6 +119,7 @@ describe("the consent review", () => {
       ConsentDecision.APPROVE,
       [{ name: "email", sharing: ClaimSharing.SUBSCRIBED }],
       [],
+      [],
     );
   });
 
@@ -196,7 +201,72 @@ describe("the consent review", () => {
         { name: "phone_number", sharing: ClaimSharing.NONE },
       ],
       [given],
+      [],
     );
+  });
+
+  // A confirmation presented without its value is approvable: the review
+  // gives its place, an approval sends that place, checked against the
+  // reviewed root first, and never a value. Bug prevented: a required
+  // confirmation shown as missing, or the page dropping it from the approval.
+  it("presents a confirmation by its place alone", async () => {
+    const phone = await vectorInclusion("phone_number");
+    const shown = {
+      ...review(1n, [
+        {
+          name: "phone_number",
+          level: 1,
+          allowed: [ClaimSharing.STATIC],
+          type: 1,
+          inclusion: phone,
+        },
+      ]),
+      root: VECTOR_ROOT,
+    };
+    api.getConsent.mockResolvedValue(shown);
+    api.submitConsent.mockResolvedValue({
+      step: AuthorizationStep.APPROVED,
+      continuationUri: "/c",
+    });
+    const c = useConsentReview(() => "op", leave);
+    await c.load();
+    expect(c.parts.value.requiredMissing).toEqual([]);
+    expect(c.complete.value).toBe(true);
+
+    await c.decide(ConsentDecision.APPROVE);
+
+    expect(api.submitConsent).toHaveBeenCalledWith(
+      shown,
+      ConsentDecision.APPROVE,
+      [{ name: "phone_number", sharing: ClaimSharing.STATIC }],
+      [],
+      [phone],
+    );
+  });
+
+  // A place that does not lead to the reviewed root, here a substituted
+  // path, is never sent: nothing is shared.
+  it("sends no confirmation whose place does not hold", async () => {
+    const phone = await vectorInclusion("phone_number");
+    api.getConsent.mockResolvedValue({
+      ...review(1n, [
+        {
+          name: "phone_number",
+          level: 1,
+          allowed: [ClaimSharing.STATIC],
+          type: 1,
+          inclusion: { ...phone, siblings: [...phone.siblings].reverse() },
+        },
+      ]),
+      root: VECTOR_ROOT,
+    });
+    const c = useConsentReview(() => "op", leave);
+    await c.load();
+
+    await c.decide(ConsentDecision.APPROVE);
+
+    expect(api.submitConsent).not.toHaveBeenCalled();
+    expect(c.error.value).not.toBeNull();
   });
 
   // An opening that does not lead to the reviewed root: nothing is sent and
@@ -232,7 +302,12 @@ describe("the consent review", () => {
     const held = {
       ...review(1n, []),
       step: AuthorizationStep.AWAITING_PRESENTATION,
-      presentation: { revision: 2n, root: VECTOR_ROOT, shared: [given] },
+      presentation: {
+        revision: 2n,
+        root: VECTOR_ROOT,
+        shared: [given],
+        attested: [await vectorInclusion("phone_number")],
+      },
     };
     api.getConsent.mockResolvedValue(held);
     const presented = {
@@ -260,6 +335,29 @@ describe("the consent review", () => {
         revision: 2n,
         root: VECTOR_ROOT,
         shared: [{ ...given, leafIndex: 3 }],
+        attested: [],
+      },
+    });
+    const c = useConsentReview(() => "op", leave);
+    await c.load();
+
+    expect(api.presentHeld).not.toHaveBeenCalled();
+    expect(c.failure.value).not.toBeNull();
+  });
+
+  // A held confirmation whose place does not lead to the held root is never
+  // presented either. Bug prevented: a held presentation carrying a place
+  // the issuer's version does not commit to.
+  it("presents no held confirmation whose place does not hold", async () => {
+    const phone = await vectorInclusion("phone_number");
+    api.getConsent.mockResolvedValue({
+      ...review(1n, []),
+      step: AuthorizationStep.AWAITING_PRESENTATION,
+      presentation: {
+        revision: 2n,
+        root: VECTOR_ROOT,
+        shared: [],
+        attested: [{ ...phone, leafIndex: phone.leafIndex + 1 }],
       },
     });
     const c = useConsentReview(() => "op", leave);

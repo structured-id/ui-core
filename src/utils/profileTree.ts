@@ -126,6 +126,32 @@ export async function included(
   return equal(node, root);
 }
 
+/**
+ * A field's place at a root without its value or salt, as the issuer's
+ * review gives a confirmation that is presented alone: its commitment is the
+ * leaf itself.
+ */
+export interface FieldInclusion {
+  name: string;
+  schemaVersion: string;
+  commitment: Uint8Array;
+  leafIndex: number;
+  siblings: Uint8Array[];
+}
+
+/** Whether `inclusion` places its commitment at `root` by its path. */
+export function placedAt(
+  root: Uint8Array,
+  inclusion: FieldInclusion,
+): Promise<boolean> {
+  return included(
+    root,
+    inclusion.commitment,
+    inclusion.leafIndex,
+    inclusion.siblings,
+  );
+}
+
 /** Whether `opening` opens its value at `root`: its leaf, computed here, and its path. */
 export async function opensAt(
   root: Uint8Array,

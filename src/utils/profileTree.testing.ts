@@ -4,7 +4,7 @@
  * leaves.
  */
 import vector from "./fixtures/profile_tree_v2.json";
-import type { FieldOpening } from "./profileTree";
+import type { FieldInclusion, FieldOpening } from "./profileTree";
 
 export function bytes(hex: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(hex.match(/../g) ?? [], (b) => parseInt(b, 16));
@@ -54,6 +54,22 @@ export async function vectorOpening(name: string): Promise<FieldOpening> {
     schemaVersion: vector.schema_version,
     value: new TextEncoder().encode(field.value),
     salt: bytes(field.salt),
+    leafIndex: field.leaf_index,
+    siblings: await vectorPath(field.leaf_index),
+  };
+}
+
+/**
+ * The place of the vector's field `name` at its root, without its value or
+ * salt: its leaf is the commitment.
+ */
+export async function vectorInclusion(name: string): Promise<FieldInclusion> {
+  const field = vector.fields.find((f) => f.name === name);
+  if (!field) throw new Error(`the vector has no field ${name}`);
+  return {
+    name: field.name,
+    schemaVersion: vector.schema_version,
+    commitment: VECTOR_LEAVES[field.leaf_index],
     leafIndex: field.leaf_index,
     siblings: await vectorPath(field.leaf_index),
   };
