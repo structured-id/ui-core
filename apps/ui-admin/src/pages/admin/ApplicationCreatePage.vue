@@ -306,6 +306,7 @@ import { ref, computed, reactive } from "vue";
 import { copyToClipboard } from "quasar";
 import { useApplicationsStore } from "#admin/stores/applications";
 import { ApplicationType } from "@structured-id/proto/sid/v1/projects/projects";
+import { IdTokenSigningAlgorithm } from "@structured-id/proto/sid/v1/common/id_token";
 import type { Application } from "@structured-id/proto/sid/v1/projects/projects";
 import { ProjectId } from "@structured-id/ids";
 import { refusalMessage } from "@structured-id/ui-core";
@@ -444,6 +445,8 @@ async function submit() {
             claimRequests: [],
             // None at creation: they are added on the application's page.
             claimMappings: [],
+            // Unspecified agrees RS256, the registration default.
+            idTokenSignedResponseAlg: IdTokenSigningAlgorithm.UNSPECIFIED,
           }
         : undefined,
       resource: form.withResource
