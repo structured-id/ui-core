@@ -62,16 +62,27 @@
         </q-banner>
       </q-card-section>
 
-      <q-card-section v-if="parts.requiredMissing.length">
+      <q-card-section v-if="requiredUnverifiable.length">
+        <q-banner
+          class="bg-warning text-dark"
+          rounded
+          dense
+          data-test="consent-required-unverifiable"
+        >
+          This application requires {{ verifications(requiredUnverifiable) }},
+          which is not available. It cannot sign you in with this profile.
+        </q-banner>
+      </q-card-section>
+      <q-card-section v-if="requiredValueless.length">
         <q-banner
           class="bg-warning text-dark"
           rounded
           dense
           data-test="consent-required-missing"
         >
-          This application requires {{ labels(parts.requiredMissing) }}, and
-          your profile has none. Add it to your profile, then start again from
-          the application.
+          This application requires {{ labels(requiredValueless) }}, and your
+          profile has none. Add it to your profile, then start again from the
+          application.
         </q-banner>
       </q-card-section>
 
@@ -124,12 +135,20 @@
       </q-card-section>
 
       <q-card-section
-        v-if="parts.absent.length"
+        v-if="absentUnverifiable.length"
+        class="text-caption text-grey-7"
+        data-test="consent-absent-unverifiable"
+      >
+        It also asked for {{ verifications(absentUnverifiable) }}, which is not
+        available, so it is not shared.
+      </q-card-section>
+      <q-card-section
+        v-if="absentValueless.length"
         class="text-caption text-grey-7"
         data-test="consent-absent"
       >
-        It also asked for {{ labels(parts.absent) }}. Your profile has none, so
-        nothing is shared.
+        It also asked for {{ labels(absentValueless) }}. Your profile has none,
+        so nothing is shared.
       </q-card-section>
 
       <q-card-actions align="right">
@@ -158,11 +177,13 @@ import { useRoute } from "vue-router";
 import {
   AuthorizationStep,
   ConsentDecision,
+  asksVerification,
   confirmsAlone,
   consentClaimLabel,
   consentConfirmationLabel,
   consentSharingLabel,
   consentValueLabel,
+  consentVerificationLabel,
   useConsentReview,
   type ConsentClaim,
   type FlowState,
@@ -212,6 +233,26 @@ const question = computed(() => {
 function labels(claims: ConsentClaim[]): string {
   return claims.map((claim) => consentClaimLabel(claim.name)).join(", ");
 }
+
+function verifications(claims: ConsentClaim[]): string {
+  return claims.map((claim) => consentVerificationLabel(claim.name)).join(", ");
+}
+
+// A requested verification the review offers nothing for is said to be
+// unavailable, never a value the profile lacks: the holder may have the value
+// without a standing verification of it.
+const requiredUnverifiable = computed(() =>
+  parts.value.requiredMissing.filter(asksVerification),
+);
+const requiredValueless = computed(() =>
+  parts.value.requiredMissing.filter((claim) => !asksVerification(claim)),
+);
+const absentUnverifiable = computed(() =>
+  parts.value.absent.filter(asksVerification),
+);
+const absentValueless = computed(() =>
+  parts.value.absent.filter((claim) => !asksVerification(claim)),
+);
 
 /**
  * The sharing modes the review allows for `claim`, each named by what it

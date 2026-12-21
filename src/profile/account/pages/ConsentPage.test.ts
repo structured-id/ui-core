@@ -37,7 +37,9 @@ vi.mock("../../index", async () => {
     ClaimSharing: consent.ClaimSharing,
     ConsentDecision: consent.ConsentDecision,
     AuthorizationStep: consent.AuthorizationStep,
+    asksVerification: consent.asksVerification,
     confirmsAlone: consent.confirmsAlone,
+    consentVerificationLabel: consent.consentVerificationLabel,
     consentClaimLabel: consent.consentClaimLabel,
     consentConfirmationLabel: consent.consentConfirmationLabel,
     consentSharingLabel: consent.consentSharingLabel,
@@ -51,6 +53,7 @@ vi.mock("vue-router", () => ({ useRoute: () => ({ query }) }));
 
 import ConsentPage from "./ConsentPage.vue";
 import { AuthorizationStep } from "../../composables/useConsentApi";
+import { ClaimType } from "@structured-id/proto/sid/v1/common/claims";
 
 const OPERATION = "0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d9e";
 
@@ -59,7 +62,7 @@ const EMAIL = {
   name: "email",
   level: 1,
   allowed: [SHARING.SUBSCRIBED],
-  type: 0,
+  type: ClaimType.DATA,
   value: "alice@sid.example.com",
 };
 // Optional, the value once or not at all.
@@ -67,7 +70,7 @@ const PHONE = {
   name: "phone_number",
   level: 3,
   allowed: [SHARING.NONE, SHARING.STATIC],
-  type: 0,
+  type: ClaimType.DATA,
   value: "+15550100",
 };
 // Optional, the value once or with its later changes.
@@ -75,7 +78,7 @@ const NAME = {
   name: "name",
   level: 3,
   allowed: [SHARING.NONE, SHARING.STATIC, SHARING.SUBSCRIBED],
-  type: 0,
+  type: ClaimType.DATA,
   value: "Alice",
 };
 
@@ -94,7 +97,26 @@ const REVIEW = {
 
 /** A claim the profile has no value for: only not sharing it is allowed. */
 function missing(name: string, level: number) {
-  return { name, level, allowed: [SHARING.NONE], type: 0 };
+  return { name, level, allowed: [SHARING.NONE], type: ClaimType.DATA };
+}
+
+/**
+ * A requested verification the review offers nothing for: no value, no
+ * place, only not sharing it; its type and request kept.
+ */
+function unverifiable(
+  name: string,
+  level: number,
+  type: ClaimType,
+  requiresVerification: boolean,
+) {
+  return {
+    name,
+    level,
+    allowed: [SHARING.NONE],
+    type,
+    requiresVerification,
+  };
 }
 
 const assign = vi.fn();
@@ -436,7 +458,7 @@ describe("ConsentPage", () => {
           name: "email",
           level: 1,
           allowed: [SHARING.STATIC],
-          type: 1,
+          type: ClaimType.ATTESTATION,
           inclusion: {
             name: "email",
             schemaVersion: "v1",
@@ -457,6 +479,60 @@ describe("ConsentPage", () => {
       false,
     );
     expect(w.text()).not.toContain("@");
+    expect(action(w, "Allow").attributes("disabled")).toBeUndefined();
+  });
+
+  // A required verification the review offers nothing for is said to be
+  // unavailable: no claim that the profile lacks the value, no advice to
+  // add it, and approving stays blocked. Bug prevented: a holder with an
+  // address but no standing confirmation told to add the address.
+  it("blocks approval on a required verification that is unavailable", async () => {
+    api.getConsent.mockResolvedValue({
+      ...REVIEW,
+      claims: [
+        { ...PHONE, allowed: [SHARING.STATIC] },
+        unverifiable("email", 1, ClaimType.ATTESTATION, false),
+      ],
+    });
+    const w = mountPage();
+    await flushPromises();
+
+    const banner = w.find('[data-test="consent-required-unverifiable"]');
+    expect(banner.text()).toContain("Email verification");
+    expect(banner.text()).toContain("not available");
+    expect(banner.text()).not.toContain("has none");
+    expect(banner.text()).not.toContain("Add it");
+    expect(w.find('[data-test="consent-required-missing"]').exists()).toBe(
+      false,
+    );
+    expect(action(w, "Allow").attributes("disabled")).toBeDefined();
+    expect(action(w, "Deny").attributes("disabled")).toBeUndefined();
+  });
+
+  // An optional verification that is unavailable, whether a confirmation or
+  // a value asked with its verification, is passed over without refusing
+  // the sign-in and without offering the bare value instead.
+  it("passes over an optional verification that is unavailable", async () => {
+    api.getConsent.mockResolvedValue({
+      ...REVIEW,
+      claims: [
+        { ...PHONE, allowed: [SHARING.STATIC] },
+        unverifiable("email", 3, ClaimType.DATA, true),
+        missing("name", 3),
+      ],
+    });
+    const w = mountPage();
+    await flushPromises();
+
+    const unavailable = w.find('[data-test="consent-absent-unverifiable"]');
+    expect(unavailable.text()).toContain("Email verification");
+    expect(unavailable.text()).not.toContain("has none");
+    expect(w.find('[data-test="consent-absent"]').text()).toContain("Name");
+    expect(w.find('[data-test="consent-absent"]').text()).not.toContain(
+      "Email",
+    );
+    expect(w.find('[data-test="consent-value"]').text()).toBe("Phone");
+    expect(w.find('[data-test="consent-verified-value"]').exists()).toBe(false);
     expect(action(w, "Allow").attributes("disabled")).toBeUndefined();
   });
 

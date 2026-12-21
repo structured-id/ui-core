@@ -21,7 +21,10 @@ import {
   type FieldOpening,
   type FlowState,
 } from "@structured-id/proto/sid/v1/authn/auth_flow";
-import { ClaimRequestLevel } from "@structured-id/proto/sid/v1/common/claims";
+import {
+  ClaimRequestLevel,
+  ClaimType,
+} from "@structured-id/proto/sid/v1/common/claims";
 import { opensAt, placedAt } from "../../utils/profileTree";
 
 function client(): AuthFlowServiceClient {
@@ -185,6 +188,24 @@ export function consentValueLabel(claim: ConsentClaim): string {
   return claim.requiresVerification
     ? `${label} · with its verification`
     : label;
+}
+
+/**
+ * Whether `claim` asks for a verification: a confirmation, or a value the
+ * request accepts only with its source's verification. Read from what the
+ * request asks, never from an opening the review may carry.
+ */
+export function asksVerification(claim: ConsentClaim): boolean {
+  return claim.type === ClaimType.ATTESTATION || claim.requiresVerification;
+}
+
+/**
+ * How a requested verification of claim `name` that the review offers no
+ * sharing for is named: the verification, never the bare value, and nothing
+ * about whether a value is held or why the verification is unavailable.
+ */
+export function consentVerificationLabel(name: string): string {
+  return `${consentClaimLabel(name)} verification`;
 }
 
 /** What the site does not receive with a confirmation of claim `name`. */
