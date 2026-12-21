@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.9.0...ui-profile-v0.10.0) (2026-12-21)
+
+
+### Features
+
+* **profile:** present Profile values and field confirmations to a federation site ([#271](https://github.com/structured-id/ui-core/issues/271)) ([faec89b](https://github.com/structured-id/ui-core/commit/faec89bd3838542a4dccb343e2dd7f398a02ace0)), refs [#270](https://github.com/structured-id/ui-core/issues/270)
+
 ## [0.9.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.8.0...ui-profile-v0.9.0) (2026-12-15)
 
 
