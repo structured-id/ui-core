@@ -8,6 +8,7 @@ import {
   confirmsAlone,
   consentClaimLabel,
   consentConfirmationLabel,
+  consentValueLabel,
   consentReviewParts,
   consentSharingLabel,
   getConsent,
@@ -182,6 +183,20 @@ describe("useConsentApi", () => {
     );
   });
 
+  // A value the request accepts only with its source's verification is
+  // named so; a bare value keeps its plain name.
+  it("names a value asked with its verification", () => {
+    expect(
+      consentValueLabel({ name: "email", requiresVerification: true } as never),
+    ).toBe("Email · with its verification");
+    expect(
+      consentValueLabel({
+        name: "email",
+        requiresVerification: false,
+      } as never),
+    ).toBe("Email");
+  });
+
   it("reads the operation state after a reload", async () => {
     mockGetFlowState.mockResolvedValue({
       response: { operationId: WIRE, step: AuthorizationStep.AWAITING_CONSENT },
@@ -216,6 +231,7 @@ describe("useConsentApi", () => {
         value === undefined ? [ClaimSharing.NONE] : [ClaimSharing.STATIC],
       type: 0,
       value,
+      requiresVerification: false,
     });
     const details = review();
     details.claims = [

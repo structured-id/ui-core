@@ -41,6 +41,7 @@ vi.mock("../../index", async () => {
     consentClaimLabel: consent.consentClaimLabel,
     consentConfirmationLabel: consent.consentConfirmationLabel,
     consentSharingLabel: consent.consentSharingLabel,
+    consentValueLabel: consent.consentValueLabel,
     useConsentReview: review.useConsentReview,
   };
 });
@@ -457,6 +458,26 @@ describe("ConsentPage", () => {
     );
     expect(w.text()).not.toContain("@");
     expect(action(w, "Allow").attributes("disabled")).toBeUndefined();
+  });
+
+  // The three forms a claim is shared in are told apart: a bare value, a
+  // value asked with its verification, and a confirmation alone. Bug
+  // prevented: a value whose verification goes with it shown as a bare
+  // value, hiding from the holder that a statement of its source is shared.
+  it("names a value asked with its verification apart from a bare one", async () => {
+    api.getConsent.mockResolvedValue({
+      ...REVIEW,
+      claims: [{ ...EMAIL, requiresVerification: true }, PHONE],
+    });
+    const w = mountPage();
+    await flushPromises();
+
+    expect(w.find('[data-test="consent-verified-value"]').text()).toBe(
+      "Email · with its verification",
+    );
+    expect(w.text()).toContain("alice@sid.example.com");
+    expect(w.find('[data-test="consent-value"]').text()).toBe("Phone");
+    expect(w.find('[data-test="consent-confirmation"]').exists()).toBe(false);
   });
 
   // A decision whose answer was lost may have been recorded: the

@@ -174,6 +174,19 @@ export function consentClaimLabel(name: string): string {
   return CLAIM_LABELS[name] ?? name;
 }
 
+/**
+ * How a value `claim` shares is named: a value the request accepts only with
+ * its source's verification says that the verification goes with it. The
+ * review names what is asked; an unprovable verification arrives with no
+ * value and is never offered.
+ */
+export function consentValueLabel(claim: ConsentClaim): string {
+  const label = consentClaimLabel(claim.name);
+  return claim.requiresVerification
+    ? `${label} · with its verification`
+    : label;
+}
+
 /** What the site does not receive with a confirmation of claim `name`. */
 const WITHHELD: Record<string, string> = {
   email: "address",

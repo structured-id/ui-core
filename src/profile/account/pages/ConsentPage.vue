@@ -87,7 +87,15 @@
                 {{ consentConfirmationLabel(claim.name) }}
               </q-item-label>
               <template v-else>
-                <q-item-label>{{ consentClaimLabel(claim.name) }}</q-item-label>
+                <q-item-label
+                  :data-test="
+                    claim.requiresVerification
+                      ? 'consent-verified-value'
+                      : 'consent-value'
+                  "
+                >
+                  {{ consentValueLabel(claim) }}
+                </q-item-label>
                 <q-item-label caption>{{ claim.value }}</q-item-label>
               </template>
               <q-item-label v-if="claim.justification" caption>
@@ -154,6 +162,7 @@ import {
   consentClaimLabel,
   consentConfirmationLabel,
   consentSharingLabel,
+  consentValueLabel,
   useConsentReview,
   type ConsentClaim,
   type FlowState,
