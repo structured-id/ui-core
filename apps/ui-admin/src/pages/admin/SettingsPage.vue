@@ -329,6 +329,14 @@
             />
           </q-card-actions>
         </q-card>
+        <div
+          v-for="(section, index) in loginSections ?? []"
+          :key="index"
+          class="q-mt-md"
+          data-test="login-extension"
+        >
+          <component :is="section" />
+        </div>
       </q-tab-panel>
 
       <!-- ══════════════════════════════════════════ Email ══════ -->
@@ -1300,7 +1308,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, watch } from "vue";
+import { computed, ref, onMounted, watch, type Component } from "vue";
 import { useQuasar } from "quasar";
 import { useRouter } from "vue-router";
 import { useSettingsStore } from "#admin/stores/settings";
@@ -1343,6 +1351,8 @@ const props = defineProps<{
   section?: string;
   /** The kind of organization this installation serves, from its composition. */
   organizationKind?: string;
+  /** The composing application's own login settings, from its composition. */
+  loginSections?: Component[];
 }>();
 
 const SECTIONS = [
