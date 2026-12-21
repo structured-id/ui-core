@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.12.0...ui-admin-v0.13.0) (2026-12-21)
+
+
+### Features
+
+* **ui-admin:** let a composing app add its own login settings ([#276](https://github.com/structured-id/ui-core/issues/276)) ([1b17402](https://github.com/structured-id/ui-core/commit/1b17402bdb316c8b986d6355f05510ef280e8a7d)), refs [#275](https://github.com/structured-id/ui-core/issues/275)
+
 ## [0.12.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.11.1...ui-admin-v0.12.0) (2026-12-21)
 
 
