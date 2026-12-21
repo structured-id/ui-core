@@ -1,0 +1,36 @@
+{
+  "fields": [
+    {
+      "leaf_index": 0,
+      "name": "given_name",
+      "salt": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+      "value": "Dmitry"
+    },
+    {
+      "leaf_index": 1,
+      "name": "phone_number",
+      "salt": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+      "value": "+380501234567"
+    }
+  ],
+  "leaves": [
+    "4d5801528f5765b349574befa9b637783d6418e37df3e124e6260fbc2470b7c9",
+    "2f5dc03335f0dc17aa15fff4803b0f5551299f14b3954b5371ef68abb9011db0",
+    "2222222222222222222222222222222222222222222222222222222222222222",
+    "3333333333333333333333333333333333333333333333333333333333333333",
+    "4444444444444444444444444444444444444444444444444444444444444444",
+    "5555555555555555555555555555555555555555555555555555555555555555",
+    "6666666666666666666666666666666666666666666666666666666666666666",
+    "7777777777777777777777777777777777777777777777777777777777777777",
+    "8888888888888888888888888888888888888888888888888888888888888888",
+    "9999999999999999999999999999999999999999999999999999999999999999",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  ],
+  "root": "bdf9199c5034afe269cb5f88891ebce24f409a623f572c8fa47fa2c5bad9de7e",
+  "schema_version": "v1"
+}

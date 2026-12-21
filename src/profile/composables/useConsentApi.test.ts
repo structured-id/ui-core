@@ -5,11 +5,15 @@ import {
   ClaimRequestLevel,
   ClaimSharing,
   ConsentDecision,
+  confirmsAlone,
   consentClaimLabel,
+  consentConfirmationLabel,
+  consentValueLabel,
   consentReviewParts,
   consentSharingLabel,
   getConsent,
   getFlowState,
+  presentedInclusions,
   submitConsent,
   type ConsentClaim,
   type ConsentDetails,
@@ -49,6 +53,8 @@ function review(): ConsentDetails {
     scopes: ["openid", "email"],
     claims: [],
     identityDisplayName: "Alice",
+    step: AuthorizationStep.AWAITING_CONSENT,
+    root: new Uint8Array(),
   };
 }
 
@@ -98,13 +104,97 @@ describe("useConsentApi", () => {
       csrfToken: new Uint8Array([1, 2, 3]),
       decision: ConsentDecision.APPROVE,
       choices,
+      presented: [],
+      attested: [],
     });
     expect(state.step).toBe(AuthorizationStep.APPROVED);
 
-    await submitConsent(review(), ConsentDecision.DENY, choices);
-    expect(mockSubmitConsent).toHaveBeenLastCalledWith(
-      expect.objectContaining({ decision: ConsentDecision.DENY, choices: [] }),
+    // A denial presents nothing, whatever was passed.
+    const opening = {
+      name: "email",
+      schemaVersion: "v1",
+      value: new Uint8Array([1]),
+      salt: new Uint8Array(32),
+      leafIndex: 0,
+      siblings: [],
+    };
+    const place = {
+      name: "email",
+      schemaVersion: "v1",
+      commitment: new Uint8Array(32),
+      leafIndex: 0,
+      siblings: [],
+    };
+    await submitConsent(
+      review(),
+      ConsentDecision.DENY,
+      choices,
+      [opening],
+      [place],
     );
+    expect(mockSubmitConsent).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        decision: ConsentDecision.DENY,
+        choices: [],
+        presented: [],
+        attested: [],
+      }),
+    );
+  });
+
+  // A confirmation presented without its value is offered, never a missing
+  // value, and an approval presents its place, sorted by name, only when it
+  // is shared. Bug prevented: a required confirmation blocking the approval,
+  // or a place sent for a confirmation the holder declined.
+  it("offers and presents a confirmation by its place", () => {
+    const place = {
+      name: "email",
+      schemaVersion: "v1",
+      commitment: new Uint8Array(32),
+      leafIndex: 1,
+      siblings: [],
+    };
+    const confirmed = {
+      name: "email",
+      level: ClaimRequestLevel.REQUIRED,
+      allowed: [ClaimSharing.STATIC],
+      type: 1,
+      inclusion: place,
+    };
+    const shown = { ...review(), claims: [confirmed] } as never;
+    expect(consentReviewParts(shown)).toEqual({
+      offered: [confirmed],
+      absent: [],
+      requiredMissing: [],
+    });
+    expect(confirmsAlone(confirmed as never)).toBe(true);
+    expect(
+      presentedInclusions(shown, [
+        { name: "email", sharing: ClaimSharing.STATIC },
+      ]),
+    ).toEqual([place]);
+    expect(
+      presentedInclusions(shown, [
+        { name: "email", sharing: ClaimSharing.NONE },
+      ]),
+    ).toEqual([]);
+    expect(consentConfirmationLabel("email")).toBe(
+      "Email verified · address not shared",
+    );
+  });
+
+  // A value the request accepts only with its source's verification is
+  // named so; a bare value keeps its plain name.
+  it("names a value asked with its verification", () => {
+    expect(
+      consentValueLabel({ name: "email", requiresVerification: true } as never),
+    ).toBe("Email · with its verification");
+    expect(
+      consentValueLabel({
+        name: "email",
+        requiresVerification: false,
+      } as never),
+    ).toBe("Email");
   });
 
   it("reads the operation state after a reload", async () => {
@@ -141,6 +231,7 @@ describe("useConsentApi", () => {
         value === undefined ? [ClaimSharing.NONE] : [ClaimSharing.STATIC],
       type: 0,
       value,
+      requiresVerification: false,
     });
     const details = review();
     details.claims = [

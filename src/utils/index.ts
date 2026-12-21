@@ -31,6 +31,18 @@ export {
 export { base32, totpKeyUri } from "./totp";
 
 export {
+  MIN_LEAVES,
+  fieldLeaf,
+  included,
+  innerNode,
+  leafNode,
+  opensAt,
+  placedAt,
+  type FieldInclusion,
+  type FieldOpening,
+} from "./profileTree";
+
+export {
   formatDate,
   formatRelativeTime,
   truncate,
