@@ -1,3 +1,4 @@
+import { markRaw, type Component } from "vue";
 import type { RouteLocationNormalized, RouteRecordRaw } from "vue-router";
 import { consoleNav, type AdminNavLink } from "#admin/navigation";
 
@@ -133,6 +134,9 @@ export const consolePages: RouteRecordRaw[] = [
         typeof route.meta.organizationKind === "string"
           ? route.meta.organizationKind
           : undefined,
+      loginSections: Array.isArray(route.meta.loginSections)
+        ? (route.meta.loginSections as Component[])
+        : [],
     }),
   } as RouteRecordRaw,
   page(
@@ -259,6 +263,12 @@ export interface ConsoleExtension {
    * none.
    */
   organizationKind?: string;
+  /**
+   * Settings of the application's own services shown in the Login section,
+   * each after the console's login settings as a card of its own that reads
+   * and saves its setting itself: saving one never changes another.
+   */
+  loginSections?: Component[];
 }
 
 /**
@@ -280,6 +290,8 @@ export function adminRoutes(
         ...(extension.organizationKind
           ? { organizationKind: extension.organizationKind }
           : {}),
+        // markRaw: a component is rendered, never made reactive.
+        loginSections: (extension.loginSections ?? []).map((c) => markRaw(c)),
       },
       children: [...consolePages, ...(extension.pages ?? [])],
     },

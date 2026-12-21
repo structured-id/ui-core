@@ -93,6 +93,7 @@ describe("the site summary's routes", () => {
     expect(await settingsProps(ceRoutes, "/settings")).toEqual({
       section: undefined,
       organizationKind: "Community",
+      loginSections: [],
     });
     const extended = adminRoutes({
       pages: [
@@ -107,7 +108,21 @@ describe("the site summary's routes", () => {
     expect(await settingsProps(extended, "/settings")).toEqual({
       section: undefined,
       organizationKind: undefined,
+      loginSections: [],
     });
+  });
+
+  // An extended console shows the settings of its own services in the Login
+  // section of the same Settings page; the CE console adds none.
+  it("gives Settings the application's own login sections", async () => {
+    const section = { name: "OwnLoginSetting", render: () => null };
+    const extended = adminRoutes({ loginSections: [section] });
+    const props = await settingsProps(extended, "/settings?tab=login");
+    expect(props.section).toBe("login");
+    expect(props.loginSections).toEqual([section]);
+    expect((await settingsProps(ceRoutes, "/settings")).loginSections).toEqual(
+      [],
+    );
   });
 
   // The Organization entry opens the summary's section of Settings, in the
@@ -116,6 +131,7 @@ describe("the site summary's routes", () => {
     expect(await settingsProps(ceRoutes, "/organization")).toEqual({
       section: "organization",
       organizationKind: "Community",
+      loginSections: [],
     });
     expect((await settingsProps(ceRoutes, "/settings?tab=keys")).section).toBe(
       "keys",

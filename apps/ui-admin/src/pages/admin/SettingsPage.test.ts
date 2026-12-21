@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
+import { h, markRaw, type Component } from "vue";
 import { PasswordPolicyRuleType } from "@structured-id/proto/sid/v1/admin/security";
 
 // Hoisted mocks — settings uses 4 different gRPC clients
@@ -244,7 +245,11 @@ function settingsRouter() {
 
 function mountPage(
   pinia = createPinia(),
-  props: { section?: string; organizationKind?: string } = {},
+  props: {
+    section?: string;
+    organizationKind?: string;
+    loginSections?: Component[];
+  } = {},
   router = settingsRouter(),
 ) {
   return mount(SettingsPage, {
@@ -345,6 +350,21 @@ describe("SettingsPage", () => {
     expect(wrapper.get('[data-test="settings-error"]').text()).toContain(
       "Auth required",
     );
+  });
+
+  // A composing application's own login setting is shown in the Login
+  // section, after the console's login settings; the console adds none.
+  it("shows the application's own login sections in Login", async () => {
+    const own = { render: () => h("div", { "data-test": "own-setting" }) };
+    const extended = mountPage(createPinia(), {
+      section: "login",
+      loginSections: [markRaw(own)],
+    });
+    await flushPromises();
+    expect(extended.findAll('[data-test="own-setting"]')).toHaveLength(1);
+    const plain = mountPage(createPinia(), { section: "login" });
+    await flushPromises();
+    expect(plain.find('[data-test="login-extension"]').exists()).toBe(false);
   });
 
   // The route names the section to open; a name the page does not have
