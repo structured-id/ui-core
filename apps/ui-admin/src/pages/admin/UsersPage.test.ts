@@ -54,6 +54,7 @@ import UsersPage from "./UsersPage.vue";
 import { useUsersStore } from "#admin/stores/users";
 import { quasarStubs } from "#admin/test-utils/quasar-stubs";
 import { ProfileId } from "@structured-id/ids";
+import { ProfileType } from "@structured-id/proto/sid/v1/identity/identity";
 
 const PROFILE = ProfileId.parse("0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d30");
 const UNKNOWN = ProfileId.parse("0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d31");
@@ -240,7 +241,7 @@ describe("UsersPage", () => {
             givenName: "",
             familyName: "",
             formattedName: "",
-            profileType: 3, // FEDERATED
+            profileType: ProfileType.FEDERATED,
             lastLoginAt: undefined,
             federatedSource: {
               origin: { oneofKind: "personal", personal: {} },
