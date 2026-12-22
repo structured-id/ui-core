@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.15.0...ui-admin-v0.16.0) (2026-12-22)
+
+
+### Features
+
+* **admin:** confirm login settings against the platform's record ([#288](https://github.com/structured-id/ui-core/issues/288)) ([5fef38a](https://github.com/structured-id/ui-core/commit/5fef38a85b68d3bd7b827c7f615f0ae639769202)), refs [#287](https://github.com/structured-id/ui-core/issues/287)
+
 ## [0.15.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.14.0...ui-admin-v0.15.0) (2026-12-22)
 
 
