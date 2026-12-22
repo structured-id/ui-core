@@ -46,9 +46,23 @@ const realmMocks = vi.hoisted(() => ({
       defaultRoles: [],
       defaultGroups: [],
       requiredActions: [],
+      allowPersonalProfiles: false,
+      allowForeignCorporateProfiles: false,
+      admittedSourceOrganizations: [],
+      revision: 0n,
     },
   }),
-  updateLoginSettings: vi.fn().mockResolvedValue({ response: {} }),
+  updateLoginSettings: vi.fn().mockResolvedValue({
+    response: {
+      defaultRoles: [],
+      defaultGroups: [],
+      requiredActions: [],
+      allowPersonalProfiles: false,
+      allowForeignCorporateProfiles: false,
+      admittedSourceOrganizations: [],
+      revision: 1n,
+    },
+  }),
   getEmailSettings: vi.fn().mockResolvedValue({ response: {} }),
   updateEmailSettings: vi.fn().mockResolvedValue({ response: {} }),
   testEmailConnection: vi.fn().mockResolvedValue({ response: {} }),
@@ -136,9 +150,17 @@ const securityMocks = await vi.hoisted(async () => {
   };
 });
 
+// A refusal the server answered carries its reason; a lost reply has none.
+const uiCoreMocks = vi.hoisted(() => ({
+  rpcRefusal: vi.fn(
+    (_err: unknown): { reason: string; reasonCode: number } | null => null,
+  ),
+}));
+
 vi.mock("@structured-id/ui-core", () => ({
   getAccountTransport: () => ({}),
   refusalMessage: (_err: unknown, fallback: string) => fallback,
+  rpcRefusal: uiCoreMocks.rpcRefusal,
 }));
 
 vi.mock("@structured-id/proto/google/protobuf/empty", () => ({
@@ -246,6 +268,7 @@ vi.mock("quasar", () => ({
 import SettingsPage from "./SettingsPage.vue";
 import { useSettingsStore } from "#admin/stores/settings";
 import { quasarStubs } from "#admin/test-utils/quasar-stubs";
+import { OrgId, formatUuid } from "@structured-id/ids";
 
 /** A router for the address the settings page is shown at. */
 function settingsRouter() {
@@ -272,6 +295,62 @@ function mountPage(
       stubs: quasarStubs,
     },
   });
+}
+
+const ACME = "0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d01";
+const GLOBEX = "0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d02";
+
+/** `text` as the organization reference an answer carries. */
+function org(text: string) {
+  return OrgId.parse(text).toWire();
+}
+
+/** Login settings as the installation answers them, with `fields` set. */
+function loginSettings(fields: Record<string, unknown> = {}) {
+  return {
+    defaultRoles: [],
+    defaultGroups: [],
+    requiredActions: [],
+    allowPersonalProfiles: false,
+    allowForeignCorporateProfiles: false,
+    admittedSourceOrganizations: [],
+    revision: 0n,
+    ...fields,
+  };
+}
+
+/** A sent call: thenable like the transport's, showing the headers it went with. */
+function sentCall<T>(
+  answer: Promise<T>,
+  requestHeaders: Record<string, string>,
+) {
+  answer.catch(() => undefined);
+  return Object.assign(answer, { requestHeaders });
+}
+
+/** The control `testId` names given `value`, as the administrator does. */
+async function emitValue(
+  wrapper: ReturnType<typeof mountPage>,
+  testId: string,
+  value: unknown,
+) {
+  const control = wrapper.findComponent(
+    `[data-test="${testId}"]`,
+  ) as VueWrapper;
+  control.vm.$emit("update:modelValue", value);
+  await flushPromises();
+}
+
+/** The organization IDs the source list shows, in order. */
+function sourceIds(wrapper: ReturnType<typeof mountPage>) {
+  return wrapper.findAll('[data-test="source-id"]').map((s) => s.text());
+}
+
+/** The login settings change the page sent with its last save. */
+async function saveLogin(wrapper: ReturnType<typeof mountPage>) {
+  await wrapper.get('[data-test="save-login"]').trigger("click");
+  await flushPromises();
+  return realmMocks.updateLoginSettings.mock.lastCall?.[0];
 }
 
 describe("SettingsPage", () => {
@@ -916,20 +995,10 @@ describe("SettingsPage", () => {
   // changed meanwhile.
   it("saves login settings at the revision they were read at", async () => {
     realmMocks.getLoginSettings.mockResolvedValueOnce({
-      response: {
-        defaultRoles: [],
-        defaultGroups: [],
-        requiredActions: [],
-        revision: 7n,
-      },
+      response: loginSettings({ revision: 7n }),
     });
     realmMocks.updateLoginSettings.mockResolvedValueOnce({
-      response: {
-        defaultRoles: [],
-        defaultGroups: [],
-        requiredActions: [],
-        revision: 8n,
-      },
+      response: loginSettings({ revision: 8n }),
     });
     mountPage();
     await flushPromises();
@@ -942,7 +1011,246 @@ describe("SettingsPage", () => {
     });
     expect(realmMocks.updateLoginSettings).toHaveBeenCalledWith(
       expect.objectContaining({ expectedRevision: 7n }),
+      expect.anything(),
     );
+  });
+
+  // A change whose reply was lost may have been made. Saving the same change
+  // again sends the first attempt's operation key and period, so the server
+  // answers with what it recorded instead of making it twice. Bug prevented:
+  // a retry under a fresh key applied the change a second time, or was
+  // refused as stale although the first attempt had succeeded.
+  it("repeats a change whose reply was lost under its first operation key", async () => {
+    const firstHeaders = {
+      "idempotency-key": '"first"',
+      "sid-operation-period": "3",
+    };
+    realmMocks.updateLoginSettings
+      .mockReturnValueOnce(
+        sentCall(Promise.reject(new Error("network down")), firstHeaders),
+      )
+      .mockReturnValueOnce(
+        sentCall(
+          Promise.resolve({ response: loginSettings({ revision: 1n }) }),
+          {},
+        ),
+      );
+    mountPage();
+    await flushPromises();
+    const store = useSettingsStore();
+    const change = {
+      defaultRoles: [],
+      defaultGroups: [],
+      requiredActions: [],
+      allowPersonalProfiles: true,
+    };
+
+    await expect(store.updateLoginSettings(change)).rejects.toThrow();
+    expect(store.loginChangeUnanswered).toBe(true);
+    await store.updateLoginSettings(change);
+
+    expect(realmMocks.updateLoginSettings.mock.calls[0][1]).toEqual({});
+    expect(realmMocks.updateLoginSettings.mock.calls[1][1]).toEqual({
+      meta: firstHeaders,
+    });
+    expect(store.loginChangeUnanswered).toBe(false);
+  });
+
+  // Only the same change is a repeat: a different decision is a new command
+  // under a fresh key, and an answered refusal leaves nothing to repeat.
+  it("names a different change, or one after an answered refusal, anew", async () => {
+    realmMocks.updateLoginSettings
+      .mockReturnValueOnce(
+        sentCall(Promise.reject(new Error("network down")), {
+          "idempotency-key": '"first"',
+        }),
+      )
+      .mockReturnValueOnce(
+        sentCall(Promise.reject(new Error("refused")), {
+          "idempotency-key": '"second"',
+        }),
+      )
+      .mockReturnValueOnce(
+        sentCall(
+          Promise.resolve({ response: loginSettings({ revision: 1n }) }),
+          {},
+        ),
+      );
+    mountPage();
+    await flushPromises();
+    const store = useSettingsStore();
+    const base = { defaultRoles: [], defaultGroups: [], requiredActions: [] };
+
+    await expect(
+      store.updateLoginSettings({ ...base, allowPersonalProfiles: true }),
+    ).rejects.toThrow();
+    uiCoreMocks.rpcRefusal.mockReturnValueOnce({
+      reason: "INVALID_FIELD_VALUE",
+      reasonCode: 0,
+    });
+    await expect(
+      store.updateLoginSettings({ ...base, allowPersonalProfiles: false }),
+    ).rejects.toThrow();
+    expect(store.loginChangeUnanswered).toBe(false);
+    await store.updateLoginSettings({ ...base, allowPersonalProfiles: false });
+
+    expect(realmMocks.updateLoginSettings.mock.calls[1][1]).toEqual({});
+    expect(realmMocks.updateLoginSettings.mock.calls[2][1]).toEqual({});
+  });
+
+  // A change decided on settings another administrator has since changed is
+  // refused; the console then shows the current settings to be reviewed
+  // again. Bug prevented: the stale source list stayed in the form and the
+  // next save restored an organization the other administrator removed.
+  it("reloads the settings for a fresh review after a concurrent change", async () => {
+    const { ErrorReason } =
+      await import("@structured-id/proto/sid/v1/common/errors");
+    realmMocks.getLoginSettings
+      .mockResolvedValueOnce({
+        response: loginSettings({
+          allowForeignCorporateProfiles: true,
+          admittedSourceOrganizations: [
+            { organization: org(ACME), name: "Acme" },
+          ],
+          revision: 4n,
+        }),
+      })
+      .mockResolvedValueOnce({
+        response: loginSettings({
+          allowForeignCorporateProfiles: true,
+          admittedSourceOrganizations: [],
+          revision: 5n,
+        }),
+      });
+    realmMocks.updateLoginSettings.mockReturnValueOnce(
+      sentCall(Promise.reject(new Error("aborted")), {}),
+    );
+    uiCoreMocks.rpcRefusal.mockReturnValueOnce({
+      reason: "CONCURRENT_MODIFICATION",
+      reasonCode: ErrorReason.CONCURRENT_MODIFICATION,
+    });
+    const wrapper = mountPage(undefined, { section: "login" });
+    await flushPromises();
+    expect(sourceIds(wrapper)).toEqual([ACME]);
+
+    await emitValue(wrapper, "new-source-id", GLOBEX);
+    await wrapper.get('[data-test="add-source"]').trigger("click");
+    await saveLogin(wrapper);
+
+    const store = useSettingsStore();
+    expect(realmMocks.getLoginSettings).toHaveBeenCalledTimes(2);
+    expect(store.loginSettings?.revision).toBe(5n);
+    expect(store.error).toContain("Review the current settings");
+    expect(sourceIds(wrapper)).toEqual([]);
+    expect(store.loginChangeUnanswered).toBe(false);
+  });
+
+  // The form reads both kinds and the source list as saved, and an
+  // unrelated save leaves the list as stored. Bug prevented: the form did
+  // not show the admissions at all, and every save could replace them.
+  it("reads the admissions and keeps the source list on an unrelated save", async () => {
+    realmMocks.getLoginSettings.mockResolvedValueOnce({
+      response: loginSettings({
+        allowPersonalProfiles: true,
+        allowForeignCorporateProfiles: true,
+        admittedSourceOrganizations: [
+          { organization: org(ACME), name: "Acme" },
+        ],
+        revision: 2n,
+      }),
+    });
+    const wrapper = mountPage(undefined, { section: "login" });
+    await flushPromises();
+    expect(sourceIds(wrapper)).toEqual([ACME]);
+    expect(wrapper.get('[data-test="federation-indicator"]').text()).toBe("On");
+
+    const sent = await saveLogin(wrapper);
+    expect(sent).toMatchObject({
+      allowPersonalProfiles: true,
+      allowForeignCorporateProfiles: true,
+      expectedRevision: 2n,
+    });
+    expect(sent.admittedSourceOrganizations).toBeUndefined();
+  });
+
+  // Each of the four combinations is sent as chosen: one kind never turns
+  // the other on or off.
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ])(
+    "saves Personal %s and foreign Corporate %s as chosen",
+    async (personal, corporate) => {
+      const wrapper = mountPage(undefined, { section: "login" });
+      await flushPromises();
+      await emitValue(wrapper, "allow-personal", personal);
+      await emitValue(wrapper, "allow-foreign-corporate", corporate);
+
+      const sent = await saveLogin(wrapper);
+      expect(sent.allowPersonalProfiles).toBe(personal);
+      expect(sent.allowForeignCorporateProfiles).toBe(corporate);
+    },
+  );
+
+  // A changed list is sent whole, by organization ID, with its local names;
+  // removing every organization sends an empty list, which admits none.
+  it("sends a changed source list whole, and an emptied one as empty", async () => {
+    realmMocks.getLoginSettings.mockResolvedValueOnce({
+      response: loginSettings({
+        allowForeignCorporateProfiles: true,
+        admittedSourceOrganizations: [
+          { organization: org(ACME), name: "Acme" },
+        ],
+        revision: 3n,
+      }),
+    });
+    // The server answers each change with the list it now holds.
+    const answer = (
+      request: {
+        admittedSourceOrganizations?: { organizations: unknown[] };
+      },
+      revision: bigint,
+    ) =>
+      Promise.resolve({
+        response: loginSettings({
+          allowForeignCorporateProfiles: true,
+          admittedSourceOrganizations:
+            request.admittedSourceOrganizations?.organizations ?? [],
+          revision,
+        }),
+      });
+    realmMocks.updateLoginSettings
+      .mockImplementationOnce((request) => answer(request, 4n))
+      .mockImplementationOnce((request) => answer(request, 5n));
+    const wrapper = mountPage(undefined, { section: "login" });
+    await flushPromises();
+
+    await emitValue(wrapper, "new-source-id", GLOBEX);
+    await emitValue(wrapper, "new-source-name", "Globex");
+    await wrapper.get('[data-test="add-source"]').trigger("click");
+    let sent = await saveLogin(wrapper);
+    expect(
+      sent.admittedSourceOrganizations?.organizations.map(
+        (s: { organization: { value: Uint8Array }; name?: string }) => [
+          formatUuid(s.organization.value),
+          s.name,
+        ],
+      ),
+    ).toEqual([
+      [ACME, "Acme"],
+      [GLOBEX, "Globex"],
+    ]);
+    await flushPromises();
+    expect(sourceIds(wrapper)).toEqual([ACME, GLOBEX]);
+
+    for (const button of wrapper.findAll('[data-test="remove-source"]')) {
+      await button.trigger("click");
+    }
+    sent = await saveLogin(wrapper);
+    expect(sent.admittedSourceOrganizations).toEqual({ organizations: [] });
+    expect(sent.expectedRevision).toBe(4n);
   });
 
   it("store.updatePasswordPolicy calls security client", async () => {

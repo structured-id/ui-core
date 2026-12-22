@@ -302,6 +302,13 @@
                 />
               </div>
               <div class="col-12">
+                <IncomingFederationSettings
+                  v-model:personal="loginForm.allowPersonalProfiles"
+                  v-model:foreign="loginForm.allowForeignCorporateProfiles"
+                  v-model:sources="admittedSources"
+                />
+              </div>
+              <div class="col-12">
                 <div class="text-subtitle2 q-mb-sm">Required Actions</div>
                 <div class="row q-gutter-sm">
                   <q-checkbox
@@ -325,6 +332,7 @@
               label="Save"
               color="primary"
               :loading="store.loading"
+              data-test="save-login"
               @click="saveLoginSettings"
             />
           </q-card-actions>
@@ -1315,6 +1323,11 @@ import { useRouter } from "vue-router";
 import { useSettingsStore } from "#admin/stores/settings";
 import SiteSummary from "#admin/components/SiteSummary.vue";
 import SiteAdmissionCard from "#admin/components/SiteAdmissionCard.vue";
+import IncomingFederationSettings, {
+  type AdmittedSource,
+} from "#admin/components/IncomingFederationSettings.vue";
+import { shown } from "#admin/ids";
+import { OrgId } from "@structured-id/ids";
 import {
   narrows as scopeNarrows,
   type SessionScope,
@@ -1584,7 +1597,14 @@ const loginForm = ref<{
   loginWithEmail?: boolean;
   identityFirstLogin?: boolean;
   requiredActions: RequiredAction[];
+  allowPersonalProfiles: boolean;
+  allowForeignCorporateProfiles: boolean;
 } | null>(null);
+
+// The admitted source organizations as edited, and as last read: the list is
+// sent only when it differs, so saving another setting keeps it as stored.
+const admittedSources = ref<AdmittedSource[]>([]);
+const readSources = ref<AdmittedSource[]>([]);
 
 const defaultRolesText = ref("");
 const defaultGroupsText = ref("");
@@ -1616,7 +1636,14 @@ watch(
         loginWithEmail: ls.loginWithEmail,
         identityFirstLogin: ls.identityFirstLogin,
         requiredActions: [...ls.requiredActions],
+        allowPersonalProfiles: ls.allowPersonalProfiles,
+        allowForeignCorporateProfiles: ls.allowForeignCorporateProfiles,
       };
+      readSources.value = ls.admittedSourceOrganizations.map((s) => ({
+        organization: shown(s.organization),
+        name: s.name ?? "",
+      }));
+      admittedSources.value = readSources.value.map((s) => ({ ...s }));
       defaultRolesText.value = ls.defaultRoles.join(", ");
       defaultGroupsText.value = ls.defaultGroups.join(", ");
     }
@@ -1634,11 +1661,27 @@ function toggleRequiredAction(action: RequiredAction, checked: boolean) {
   }
 }
 
+/** Whether the edited list differs from the one read, order aside. */
+function sourcesChanged(): boolean {
+  const key = (s: AdmittedSource) => `${s.organization}\u0000${s.name}`;
+  const read = new Set(readSources.value.map(key));
+  return (
+    read.size !== admittedSources.value.length ||
+    admittedSources.value.some((s) => !read.has(key(s)))
+  );
+}
+
 async function saveLoginSettings() {
   if (!loginForm.value) return;
   try {
     await store.updateLoginSettings({
       ...loginForm.value,
+      admittedSourceOrganizations: sourcesChanged()
+        ? admittedSources.value.map((s) => ({
+            organization: OrgId.parse(s.organization).toWire(),
+            name: s.name,
+          }))
+        : undefined,
       defaultRoles: defaultRolesText.value
         .split(",")
         .map((s) => s.trim())

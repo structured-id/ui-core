@@ -22,7 +22,13 @@ import type {
   ImportRealmResponse,
   ImportPreviewResponse,
 } from "@structured-id/proto/sid/v1/admin/settings";
-import { ImportConflictStrategy } from "@structured-id/proto/sid/v1/admin/settings";
+import {
+  ImportConflictStrategy,
+  UpdateLoginSettingsRequest,
+  type AdmittedSourceOrganization,
+} from "@structured-id/proto/sid/v1/admin/settings";
+import { ErrorReason } from "@structured-id/proto/sid/v1/common/errors";
+import type { RpcMetadata } from "@protobuf-ts/runtime-rpc";
 import type {
   SigningKey,
   KeyProvider,
@@ -33,7 +39,11 @@ import type {
   BruteForceConfig,
   SecurityHeaders,
 } from "@structured-id/proto/sid/v1/admin/security";
-import { getAccountTransport, refusalMessage } from "@structured-id/ui-core";
+import {
+  getAccountTransport,
+  refusalMessage,
+  rpcRefusal,
+} from "@structured-id/ui-core";
 import { Empty } from "@structured-id/proto/google/protobuf/empty";
 import { consoleIssuerHandle } from "#admin/console";
 
@@ -237,6 +247,18 @@ export const useSettingsStore = defineStore("settings", () => {
     }
   }
 
+  // The last login settings change whose answer never arrived, with the
+  // headers naming it: it may have been made. The same change saved again is
+  // sent under the same operation key, so the server answers with what it
+  // recorded instead of making it twice.
+  let unanswered: {
+    request: UpdateLoginSettingsRequest;
+    meta: RpcMetadata;
+  } | null = null;
+
+  /** Whether the last login settings change has no known outcome. */
+  const loginChangeUnanswered = ref(false);
+
   async function updateLoginSettings(update: {
     selfRegistration?: boolean;
     forgotPassword?: boolean;
@@ -247,6 +269,10 @@ export const useSettingsStore = defineStore("settings", () => {
     defaultRoles: string[];
     defaultGroups: string[];
     requiredActions: number[];
+    allowPersonalProfiles?: boolean;
+    allowForeignCorporateProfiles?: boolean;
+    /** The whole admitted list; absent keeps the stored one. */
+    admittedSourceOrganizations?: AdmittedSourceOrganization[];
   }) {
     // A change is decided on the settings as read: the server makes it only
     // while they are still at that revision, so an administrator's change
@@ -256,18 +282,52 @@ export const useSettingsStore = defineStore("settings", () => {
       error.value = "Load the login settings before changing them";
       throw new Error(error.value);
     }
+    const { admittedSourceOrganizations, ...rest } = update;
+    const request = UpdateLoginSettingsRequest.create({
+      ...rest,
+      admittedSourceOrganizations: admittedSourceOrganizations && {
+        organizations: admittedSourceOrganizations,
+      },
+      expectedRevision: read.revision,
+    });
+    const retry =
+      unanswered &&
+      UpdateLoginSettingsRequest.equals(unanswered.request, request)
+        ? unanswered.meta
+        : undefined;
     loading.value = true;
     error.value = null;
+    const call = getRealmClient().updateLoginSettings(
+      request,
+      retry ? { meta: retry } : {},
+    );
     try {
-      const { response } = await getRealmClient().updateLoginSettings({
-        ...update,
-        expectedRevision: read.revision,
-      });
+      const { response } = await call;
+      unanswered = null;
+      loginChangeUnanswered.value = false;
       loginSettings.value = response;
       return response;
     } catch (err) {
-      error.value =
-        err instanceof Error ? err.message : "Failed to update login settings";
+      const refusal = rpcRefusal(err);
+      if (refusal?.reason) {
+        // The server answered: whatever it refused was not made.
+        unanswered = null;
+        loginChangeUnanswered.value = false;
+      } else {
+        unanswered = { request, meta: call.requestHeaders };
+        loginChangeUnanswered.value = true;
+      }
+      if (refusal?.reasonCode === ErrorReason.CONCURRENT_MODIFICATION) {
+        // Decided on settings that have since changed: show the current ones
+        // to be reviewed again rather than resending this decision.
+        await fetchLoginSettings();
+        error.value =
+          "Another administrator changed the login settings. Review the current settings and save again.";
+      } else {
+        error.value = loginChangeUnanswered.value
+          ? "The change may or may not have been saved. Save again to repeat the same change; it is not applied twice."
+          : refusalMessage(err, "Failed to update login settings");
+      }
       throw err;
     } finally {
       loading.value = false;
@@ -739,6 +799,7 @@ export const useSettingsStore = defineStore("settings", () => {
   return {
     realm,
     loginSettings,
+    loginChangeUnanswered,
     sessionConfig,
     tokenConfig,
     features,

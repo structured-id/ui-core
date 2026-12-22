@@ -113,4 +113,5 @@ export const quasarStubs = {
   QItem: { template: "<div><slot /></div>" },
   QItemSection: { template: "<div><slot /></div>" },
   QItemLabel: { template: "<div><slot /></div>" },
+  QPopupEdit: { template: "<span />", props: ["modelValue"] },
 };
