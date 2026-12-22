@@ -1145,6 +1145,137 @@ describe("SettingsPage", () => {
     expect(store.loginChangeUnanswered).toBe(false);
   });
 
+  // A repeat is answered with the result recorded when the change was first
+  // made, which may be outdated. Bug prevented: after the first save of A
+  // went through with its reply lost and another administrator removed A,
+  // the repeat's recorded answer was shown as current and A reappeared.
+  it("shows the current settings, not the recorded answer, after a repeat", async () => {
+    realmMocks.getLoginSettings
+      .mockResolvedValueOnce({
+        response: loginSettings({
+          allowForeignCorporateProfiles: true,
+          revision: 0n,
+        }),
+      })
+      .mockResolvedValueOnce({
+        response: loginSettings({
+          allowForeignCorporateProfiles: true,
+          admittedSourceOrganizations: [],
+          revision: 2n,
+        }),
+      });
+    realmMocks.updateLoginSettings
+      .mockReturnValueOnce(
+        sentCall(Promise.reject(new Error("network down")), {
+          "idempotency-key": '"first"',
+        }),
+      )
+      .mockReturnValueOnce(
+        sentCall(
+          Promise.resolve({
+            response: loginSettings({
+              allowForeignCorporateProfiles: true,
+              admittedSourceOrganizations: [
+                { organization: org(ACME), name: "" },
+              ],
+              revision: 1n,
+            }),
+          }),
+          {},
+        ),
+      );
+    const wrapper = mountPage(undefined, { section: "login" });
+    await flushPromises();
+    await emitValue(wrapper, "new-source-id", ACME);
+    await wrapper.get('[data-test="add-source"]').trigger("click");
+
+    await saveLogin(wrapper);
+    expect(useSettingsStore().loginChangeUnanswered).toBe(true);
+    await saveLogin(wrapper);
+
+    const store = useSettingsStore();
+    expect(realmMocks.updateLoginSettings.mock.calls[1][1]).toEqual({
+      meta: { "idempotency-key": '"first"' },
+    });
+    expect(realmMocks.getLoginSettings).toHaveBeenCalledTimes(2);
+    expect(store.loginSettings?.revision).toBe(2n);
+    expect(sourceIds(wrapper)).toEqual([]);
+    expect(store.loginChangeUnanswered).toBe(false);
+  });
+
+  // An ordinary save takes its answer as current: no extra read.
+  it("takes an ordinary save's answer without reading again", async () => {
+    const wrapper = mountPage(undefined, { section: "login" });
+    await flushPromises();
+    await saveLogin(wrapper);
+    expect(realmMocks.getLoginSettings).toHaveBeenCalledOnce();
+    expect(useSettingsStore().loginSettings?.revision).toBe(1n);
+  });
+
+  // When reading the current settings after a concurrent change fails, the
+  // form still shows the old ones. Bug prevented: the failed read was
+  // swallowed and the page asked to review "the current settings" while
+  // showing stale ones, which could then be saved.
+  it("reports a failed read after a concurrent change and reads again before saving", async () => {
+    const { ErrorReason } =
+      await import("@structured-id/proto/sid/v1/common/errors");
+    realmMocks.getLoginSettings
+      .mockResolvedValueOnce({
+        response: loginSettings({
+          allowForeignCorporateProfiles: true,
+          admittedSourceOrganizations: [
+            { organization: org(ACME), name: "Acme" },
+          ],
+          revision: 4n,
+        }),
+      })
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce({
+        response: loginSettings({
+          allowForeignCorporateProfiles: true,
+          admittedSourceOrganizations: [],
+          revision: 5n,
+        }),
+      });
+    realmMocks.updateLoginSettings.mockReturnValueOnce(
+      sentCall(Promise.reject(new Error("aborted")), {}),
+    );
+    uiCoreMocks.rpcRefusal.mockReturnValueOnce({
+      reason: "CONCURRENT_MODIFICATION",
+      reasonCode: ErrorReason.CONCURRENT_MODIFICATION,
+    });
+    const wrapper = mountPage(undefined, { section: "login" });
+    await flushPromises();
+
+    await saveLogin(wrapper);
+    const store = useSettingsStore();
+    expect(store.loginSettingsUnread).toBe(true);
+    expect(store.error).toContain("reading the current ones failed");
+    expect(wrapper.find('[data-test="login-settings-unread"]').exists()).toBe(
+      true,
+    );
+    expect(sourceIds(wrapper)).toEqual([ACME]);
+
+    // No change is decided on the stale settings.
+    await expect(
+      store.updateLoginSettings({
+        defaultRoles: [],
+        defaultGroups: [],
+        requiredActions: [],
+      }),
+    ).rejects.toThrow();
+    expect(realmMocks.updateLoginSettings).toHaveBeenCalledOnce();
+
+    await wrapper.get('[data-test="reread-login"]').trigger("click");
+    await flushPromises();
+    expect(store.loginSettingsUnread).toBe(false);
+    expect(store.loginSettings?.revision).toBe(5n);
+    expect(sourceIds(wrapper)).toEqual([]);
+    expect(wrapper.find('[data-test="login-settings-unread"]').exists()).toBe(
+      false,
+    );
+  });
+
   // The form reads both kinds and the source list as saved, and an
   // unrelated save leaves the list as stored. Bug prevented: the form did
   // not show the admissions at all, and every save could replace them.

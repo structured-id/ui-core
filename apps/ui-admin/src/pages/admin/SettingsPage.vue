@@ -232,6 +232,23 @@
 
       <!-- ══════════════════════════════════════════ Login ══════ -->
       <q-tab-panel name="login" class="q-pa-none">
+        <q-banner
+          v-if="store.loginSettingsUnread"
+          class="bg-warning q-mb-md"
+          data-test="login-settings-unread"
+        >
+          The login settings below may no longer be the current ones, because
+          reading them failed. Read them again before saving.
+          <template #action>
+            <q-btn
+              flat
+              label="Read again"
+              :loading="store.loading"
+              data-test="reread-login"
+              @click="store.fetchLoginSettings()"
+            />
+          </template>
+        </q-banner>
         <q-card flat bordered v-if="loginForm">
           <q-card-section>
             <div class="text-h6">Login Configuration</div>
@@ -332,6 +349,7 @@
               label="Save"
               color="primary"
               :loading="store.loading"
+              :disable="store.loginSettingsUnread"
               data-test="save-login"
               @click="saveLoginSettings"
             />

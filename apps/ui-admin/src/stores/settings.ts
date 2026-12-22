@@ -233,15 +233,26 @@ export const useSettingsStore = defineStore("settings", () => {
 
   // ── Login ──
 
-  async function fetchLoginSettings() {
+  /**
+   * Whether the login settings shown may no longer be the current ones and
+   * reading them again failed: no change is decided on them until they are
+   * read again.
+   */
+  const loginSettingsUnread = ref(false);
+
+  /** Read the current login settings; whether they were read. */
+  async function fetchLoginSettings(): Promise<boolean> {
     loading.value = true;
     error.value = null;
     try {
       const { response } = await getRealmClient().getLoginSettings({});
       loginSettings.value = response;
+      loginSettingsUnread.value = false;
+      return true;
     } catch (err) {
       error.value =
         err instanceof Error ? err.message : "Failed to load login settings";
+      return false;
     } finally {
       loading.value = false;
     }
@@ -278,8 +289,10 @@ export const useSettingsStore = defineStore("settings", () => {
     // while they are still at that revision, so an administrator's change
     // made meanwhile is never undone by this one.
     const read = loginSettings.value;
-    if (!read) {
-      error.value = "Load the login settings before changing them";
+    if (!read || loginSettingsUnread.value) {
+      error.value = read
+        ? "Read the current login settings again before changing them"
+        : "Load the login settings before changing them";
       throw new Error(error.value);
     }
     const { admittedSourceOrganizations, ...rest } = update;
@@ -301,12 +314,9 @@ export const useSettingsStore = defineStore("settings", () => {
       request,
       retry ? { meta: retry } : {},
     );
+    let answered: LoginSettings;
     try {
-      const { response } = await call;
-      unanswered = null;
-      loginChangeUnanswered.value = false;
-      loginSettings.value = response;
-      return response;
+      answered = (await call).response;
     } catch (err) {
       const refusal = rpcRefusal(err);
       if (refusal?.reason) {
@@ -320,18 +330,40 @@ export const useSettingsStore = defineStore("settings", () => {
       if (refusal?.reasonCode === ErrorReason.CONCURRENT_MODIFICATION) {
         // Decided on settings that have since changed: show the current ones
         // to be reviewed again rather than resending this decision.
-        await fetchLoginSettings();
-        error.value =
-          "Another administrator changed the login settings. Review the current settings and save again.";
+        if (await fetchLoginSettings()) {
+          error.value =
+            "Another administrator changed the login settings. Review the current settings and save again.";
+        } else {
+          loginSettingsUnread.value = true;
+          error.value =
+            "Another administrator changed the login settings, and reading the current ones failed. The form still shows the settings you started from: read them again before saving.";
+        }
       } else {
         error.value = loginChangeUnanswered.value
           ? "The change may or may not have been saved. Save again to repeat the same change; it is not applied twice."
           : refusalMessage(err, "Failed to update login settings");
       }
-      throw err;
-    } finally {
       loading.value = false;
+      throw err;
     }
+    unanswered = null;
+    loginChangeUnanswered.value = false;
+    if (!retry) {
+      loading.value = false;
+      loginSettings.value = answered;
+      return answered;
+    }
+    // A repeat is answered with the result recorded when the change was
+    // first made: it confirms that change, but the settings may have changed
+    // since (another administrator removing an organization it added). The
+    // current settings are read rather than taken from that answer.
+    if (!(await fetchLoginSettings())) {
+      loginSettingsUnread.value = true;
+      error.value =
+        "Your earlier change was saved, but reading the current login settings failed. Read them again before making another change.";
+      throw new Error(error.value);
+    }
+    return answered;
   }
 
   // ── Keys ──
@@ -800,6 +832,7 @@ export const useSettingsStore = defineStore("settings", () => {
     realm,
     loginSettings,
     loginChangeUnanswered,
+    loginSettingsUnread,
     sessionConfig,
     tokenConfig,
     features,
