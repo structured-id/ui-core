@@ -319,15 +319,33 @@ export const useSettingsStore = defineStore("settings", () => {
       answered = (await call).response;
     } catch (err) {
       const refusal = rpcRefusal(err);
-      if (refusal?.reason) {
-        // The server answered: whatever it refused was not made.
-        unanswered = null;
-        loginChangeUnanswered.value = false;
-      } else {
+      // No answer at all, or the server saying the command is still running
+      // or its outcome is not yet known: it may still be made, so it stays
+      // named by its key until a definite answer.
+      const unresolved =
+        !refusal?.reason ||
+        refusal.reasonCode === ErrorReason.OPERATION_IN_PROGRESS ||
+        refusal.reasonCode === ErrorReason.OPERATION_OUTCOME_UNKNOWN;
+      if (unresolved) {
         unanswered = { request, meta: call.requestHeaders };
         loginChangeUnanswered.value = true;
+      } else {
+        // A definite answer: the command was refused and not made, or it was
+        // made and only its recorded result is gone.
+        unanswered = null;
+        loginChangeUnanswered.value = false;
       }
-      if (refusal?.reasonCode === ErrorReason.CONCURRENT_MODIFICATION) {
+      if (refusal?.reasonCode === ErrorReason.OPERATION_RESULT_UNAVAILABLE) {
+        // Made, with no answer left to show: show the settings as they are.
+        if (await fetchLoginSettings()) {
+          error.value =
+            "Your earlier change was saved. The current login settings are shown.";
+        } else {
+          loginSettingsUnread.value = true;
+          error.value =
+            "Your earlier change was saved, but reading the current login settings failed. Read them again before making another change.";
+        }
+      } else if (refusal?.reasonCode === ErrorReason.CONCURRENT_MODIFICATION) {
         // Decided on settings that have since changed: show the current ones
         // to be reviewed again rather than resending this decision.
         if (await fetchLoginSettings()) {

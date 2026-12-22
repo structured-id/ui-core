@@ -1203,6 +1203,83 @@ describe("SettingsPage", () => {
     expect(store.loginChangeUnanswered).toBe(false);
   });
 
+  // "Still running" and "outcome not yet known" are not refusals: the change
+  // may still be made, so it keeps its key. Bug prevented: such an answer
+  // dropped the key, and the next save went out as a new command, refused
+  // as concurrent although the first one had succeeded.
+  it.each(["OPERATION_IN_PROGRESS", "OPERATION_OUTCOME_UNKNOWN"] as const)(
+    "keeps the operation key after %s",
+    async (reason) => {
+      const { ErrorReason } =
+        await import("@structured-id/proto/sid/v1/common/errors");
+      const firstHeaders = { "idempotency-key": '"first"' };
+      realmMocks.updateLoginSettings
+        .mockReturnValueOnce(
+          sentCall(Promise.reject(new Error(reason)), firstHeaders),
+        )
+        .mockReturnValueOnce(
+          sentCall(
+            Promise.resolve({ response: loginSettings({ revision: 1n }) }),
+            firstHeaders,
+          ),
+        );
+      uiCoreMocks.rpcRefusal.mockReturnValueOnce({
+        reason,
+        reasonCode: ErrorReason[reason],
+      });
+      mountPage();
+      await flushPromises();
+      const store = useSettingsStore();
+      const change = {
+        defaultRoles: [],
+        defaultGroups: [],
+        requiredActions: [],
+        allowPersonalProfiles: true,
+      };
+
+      await expect(store.updateLoginSettings(change)).rejects.toThrow();
+      expect(store.loginChangeUnanswered).toBe(true);
+      await store.updateLoginSettings(change);
+      expect(realmMocks.updateLoginSettings.mock.calls[1][1]).toEqual({
+        meta: firstHeaders,
+      });
+    },
+  );
+
+  // A change made whose recorded result is gone is settled: the current
+  // settings are read and nothing is left to repeat.
+  it("reads the current settings when a made change has no result left", async () => {
+    const { ErrorReason } =
+      await import("@structured-id/proto/sid/v1/common/errors");
+    realmMocks.getLoginSettings
+      .mockResolvedValueOnce({ response: loginSettings({ revision: 0n }) })
+      .mockResolvedValueOnce({
+        response: loginSettings({ allowPersonalProfiles: true, revision: 1n }),
+      });
+    realmMocks.updateLoginSettings.mockReturnValueOnce(
+      sentCall(Promise.reject(new Error("gone")), {}),
+    );
+    uiCoreMocks.rpcRefusal.mockReturnValueOnce({
+      reason: "OPERATION_RESULT_UNAVAILABLE",
+      reasonCode: ErrorReason.OPERATION_RESULT_UNAVAILABLE,
+    });
+    mountPage();
+    await flushPromises();
+    const store = useSettingsStore();
+
+    await expect(
+      store.updateLoginSettings({
+        defaultRoles: [],
+        defaultGroups: [],
+        requiredActions: [],
+        allowPersonalProfiles: true,
+      }),
+    ).rejects.toThrow();
+    expect(store.loginChangeUnanswered).toBe(false);
+    expect(store.loginSettings?.revision).toBe(1n);
+    expect(store.error).toContain("earlier change was saved");
+  });
+
   // An ordinary save takes its answer as current: no extra read.
   it("takes an ordinary save's answer without reading again", async () => {
     const wrapper = mountPage(undefined, { section: "login" });
