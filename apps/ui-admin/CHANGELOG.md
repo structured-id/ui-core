@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.13.0...ui-admin-v0.14.0) (2026-12-22)
+
+
+### Features
+
+* **ui-admin:** hand over the site's signed admission from Login ([#278](https://github.com/structured-id/ui-core/issues/278)) ([1d61bf3](https://github.com/structured-id/ui-core/commit/1d61bf343909b5d1af4692491772e2fa48196a03))
+
 ## [0.13.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.12.0...ui-admin-v0.13.0) (2026-12-21)
 
 
