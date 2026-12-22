@@ -7,9 +7,7 @@
         <div class="row items-center q-gutter-sm">
           <div class="text-h5">
             {{
-              store.currentProfile?.formattedName ||
-              store.currentProfile?.username ||
-              "User"
+              store.currentProfile ? profileLabel(store.currentProfile) : "User"
             }}
           </div>
           <q-badge
@@ -21,15 +19,23 @@
             v-if="store.currentProfile"
             color="grey-3"
             text-color="grey-8"
-            :label="ProfileType[store.currentProfile.profileType] || 'Personal'"
+            :label="profileSource(store.currentProfile)"
           />
         </div>
         <div v-if="store.currentProfile" class="text-caption text-grey">
-          @{{ store.currentProfile.username }} &middot;
+          <template v-if="store.currentProfile.username">
+            @{{ store.currentProfile.username }} &middot;
+          </template>
           {{ store.currentProfile.email || "No email" }}
           <template v-if="store.currentProfile.createdAt">
             · Joined {{ formatDate(store.currentProfile.createdAt) }}
           </template>
+          · Last login
+          {{
+            store.currentProfile.lastLoginAt
+              ? formatDate(store.currentProfile.lastLoginAt)
+              : NO_DATA
+          }}
         </div>
       </div>
     </div>
@@ -103,8 +109,9 @@
             </template>
           </q-input>
 
-          <!-- Identifiers -->
-          <div class="text-subtitle2 q-mt-md">Identifiers</div>
+          <!-- Local login names; an external record's federated link is its
+               source above, never one of these. -->
+          <div class="text-subtitle2 q-mt-md">Login names</div>
           <q-list bordered separator>
             <q-item
               v-for="ident in store.currentProfile.principals"
@@ -132,7 +139,7 @@
             </q-item>
             <q-item v-if="!store.currentProfile.principals.length">
               <q-item-section class="text-grey">
-                No identifiers
+                No local login names
               </q-item-section>
             </q-item>
           </q-list>
@@ -304,10 +311,7 @@
         <q-card-section>
           <p>
             Are you sure you want to delete
-            <strong>{{
-              store.currentProfile?.formattedName ||
-              store.currentProfile?.username
-            }}</strong>?
+            <strong>{{ deleteLabel }}</strong>?
           </p>
           <p class="text-negative text-caption">
             This action is permanent and cannot be undone.
@@ -316,7 +320,7 @@
             v-model="deleteConfirmName"
             outlined
             dense
-            :placeholder="`Type '${store.currentProfile?.username}' to confirm`"
+            :placeholder="`Type '${deleteLabel}' to confirm`"
           />
         </q-card-section>
         <q-card-actions align="right">
@@ -325,7 +329,7 @@
             flat
             color="negative"
             label="Delete"
-            :disable="deleteConfirmName !== store.currentProfile?.username"
+            :disable="!deleteLabel || deleteConfirmName !== deleteLabel"
             @click="executeDelete"
           />
         </q-card-actions>
@@ -348,7 +352,6 @@ import {
 } from "#admin/composables/useEnumLabels";
 import {
   ProfileStatus,
-  ProfileType,
   AuthenticatorAttachment,
 } from "@structured-id/proto/sid/v1/identity/identity";
 import type { Session } from "@structured-id/proto/sid/v1/identity/identity";
@@ -365,6 +368,7 @@ import {
 } from "@structured-id/ids";
 import { shown } from "#admin/ids";
 import { nameUpdate } from "#admin/profileUpdate";
+import { NO_DATA, profileLabel, profileSource } from "#admin/profileLabel";
 
 const store = useUsersStore();
 const route = useRoute();
@@ -374,6 +378,11 @@ const $q = useQuasar();
 const tab = ref("profile");
 const deleteDialog = ref(false);
 const deleteConfirmName = ref("");
+// Confirmed by the name the record shows by, which a record without a user
+// name also has.
+const deleteLabel = computed(() =>
+  store.currentProfile ? profileLabel(store.currentProfile) : "",
+);
 
 const profileForm = reactive({
   givenName: "",

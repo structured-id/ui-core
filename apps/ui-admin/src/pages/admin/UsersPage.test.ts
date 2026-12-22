@@ -227,6 +227,35 @@ describe("UsersPage", () => {
     expect(store.profiles).toHaveLength(0);
   });
 
+  // A nameless external record shows by its record id and its source, and
+  // a missing last login is unknown, not "never". Bug prevented: such rows
+  // rendered as "—" with nothing telling them apart.
+  it("shows a nameless external record by its id and source", async () => {
+    mocks.listProfiles.mockResolvedValue({
+      response: {
+        profiles: [
+          makeProfile({
+            username: "",
+            email: "",
+            givenName: "",
+            familyName: "",
+            formattedName: "",
+            profileType: 3, // FEDERATED
+            lastLoginAt: undefined,
+            federatedSource: {
+              origin: { oneofKind: "personal", personal: {} },
+            },
+          }),
+        ],
+      },
+    });
+    const wrapper = await mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain(`Record ${PROFILE.toString()}`);
+    expect(wrapper.text()).toContain("External: Personal Profile");
+    expect(wrapper.text()).toContain("No data");
+  });
+
   it("store.deleteProfile sets error on failure", async () => {
     mocks.deleteProfile.mockRejectedValueOnce(new Error("Not found"));
     await mountPage();

@@ -77,8 +77,14 @@
       <template #body-cell-formattedName="props">
         <q-td :props="props">
           <div class="text-weight-medium">
-            {{ props.row.formattedName || props.row.username || "—" }}
+            {{ profileLabel(props.row) }}
           </div>
+        </q-td>
+      </template>
+
+      <template #body-cell-source="props">
+        <q-td :props="props">
+          {{ profileSource(props.row) }}
         </q-td>
       </template>
 
@@ -106,7 +112,9 @@
 
       <template #body-cell-lastLoginAt="props">
         <q-td :props="props">
-          {{ formatDate(props.row.lastLoginAt) }}
+          {{
+            props.row.lastLoginAt ? formatDate(props.row.lastLoginAt) : NO_DATA
+          }}
         </q-td>
       </template>
 
@@ -207,9 +215,7 @@
         <q-card-section>
           <p>
             Are you sure you want to delete
-            <strong>{{
-              profileToDelete?.formattedName || profileToDelete?.username
-            }}</strong>?
+            <strong>{{ deleteLabel }}</strong>?
           </p>
           <p class="text-negative text-caption">
             This action is permanent and cannot be undone.
@@ -218,7 +224,7 @@
             v-model="deleteConfirmName"
             outlined
             dense
-            :placeholder="`Type '${profileToDelete?.username}' to confirm`"
+            :placeholder="`Type '${deleteLabel}' to confirm`"
           />
         </q-card-section>
         <q-card-actions align="right">
@@ -227,7 +233,7 @@
             flat
             color="negative"
             label="Delete"
-            :disable="deleteConfirmName !== profileToDelete?.username"
+            :disable="!deleteLabel || deleteConfirmName !== deleteLabel"
             @click="executeDelete"
           />
         </q-card-actions>
@@ -253,6 +259,7 @@ import {
 import type { Timestamp } from "@structured-id/proto/google/protobuf/timestamp";
 import { ProfileId, required } from "@structured-id/ids";
 import { shown } from "#admin/ids";
+import { NO_DATA, profileLabel, profileSource } from "#admin/profileLabel";
 
 const store = useUsersStore();
 const router = useRouter();
@@ -264,6 +271,11 @@ const createDialog = ref(false);
 const deleteDialog = ref(false);
 const profileToDelete = ref<Profile | null>(null);
 const deleteConfirmName = ref("");
+// The record to delete is confirmed by the name it shows by, which a
+// record without a user name also has.
+const deleteLabel = computed(() =>
+  profileToDelete.value ? profileLabel(profileToDelete.value) : "",
+);
 
 const createForm = ref({
   username: "",
@@ -277,6 +289,13 @@ const columns = [
     name: "formattedName",
     label: "Name",
     field: "formattedName",
+    align: "left" as const,
+    sortable: true,
+  },
+  {
+    name: "source",
+    label: "Source",
+    field: (p: Profile) => profileSource(p),
     align: "left" as const,
     sortable: true,
   },
@@ -335,6 +354,8 @@ const filteredProfiles = computed(() => {
     const q = search.value.toLowerCase();
     result = result.filter(
       (p) =>
+        profileLabel(p).toLowerCase().includes(q) ||
+        profileSource(p).toLowerCase().includes(q) ||
         (p.formattedName || "").toLowerCase().includes(q) ||
         (p.username || "").toLowerCase().includes(q) ||
         (p.email || "").toLowerCase().includes(q),
