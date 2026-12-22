@@ -329,6 +329,7 @@
             />
           </q-card-actions>
         </q-card>
+        <SiteAdmissionCard class="q-mt-md" />
         <div
           v-for="(section, index) in loginSections ?? []"
           :key="index"
@@ -1313,6 +1314,7 @@ import { useQuasar } from "quasar";
 import { useRouter } from "vue-router";
 import { useSettingsStore } from "#admin/stores/settings";
 import SiteSummary from "#admin/components/SiteSummary.vue";
+import SiteAdmissionCard from "#admin/components/SiteAdmissionCard.vue";
 import {
   narrows as scopeNarrows,
   type SessionScope,
