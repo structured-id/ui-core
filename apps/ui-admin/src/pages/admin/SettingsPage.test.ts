@@ -225,6 +225,19 @@ vi.mock("@structured-id/proto/sid/v1/admin/organizations.client", () => ({
   },
 }));
 
+// The Login section reads the federation site its admission is about.
+const federationMocks = vi.hoisted(() => ({
+  getFederationSite: vi.fn().mockResolvedValue({ response: {} }),
+  signSiteAdmission: vi.fn(),
+}));
+
+vi.mock("@structured-id/proto/sid/v1/federation/site.client", () => ({
+  FederationSiteServiceClient: class {
+    getFederationSite = federationMocks.getFederationSite;
+    signSiteAdmission = federationMocks.signSiteAdmission;
+  },
+}));
+
 vi.mock("quasar", () => ({
   copyToClipboard: vi.fn(),
   useQuasar: () => ({ notify: vi.fn() }),
@@ -365,6 +378,16 @@ describe("SettingsPage", () => {
     const plain = mountPage(createPinia(), { section: "login" });
     await flushPromises();
     expect(plain.find('[data-test="login-extension"]').exists()).toBe(false);
+  });
+
+  // Login offers the site's signed admission in every console, CE and EE:
+  // without it a receiving installation's administrator has nothing to hand
+  // to the organization whose Corporate Profiles are to sign in here.
+  it("offers the site's admission in Login", async () => {
+    const wrapper = mountPage(createPinia(), { section: "login" });
+    await flushPromises();
+    expect(wrapper.find('[data-test="site-admission"]').exists()).toBe(true);
+    expect(federationMocks.getFederationSite).toHaveBeenCalledOnce();
   });
 
   // The route names the section to open; a name the page does not have
