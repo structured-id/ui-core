@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.10.0...ui-profile-v0.11.0) (2026-12-22)
+
+
+### Features
+
+* **admin:** confirm login settings against the platform's record ([#288](https://github.com/structured-id/ui-core/issues/288)) ([5fef38a](https://github.com/structured-id/ui-core/commit/5fef38a85b68d3bd7b827c7f615f0ae639769202)), refs [#287](https://github.com/structured-id/ui-core/issues/287)
+* **ui-admin:** tell external accounts from own profiles ([#281](https://github.com/structured-id/ui-core/issues/281)) ([92e7ffa](https://github.com/structured-id/ui-core/commit/92e7ffa07f4735846e2a42ac59d534766eac397f)), refs [#280](https://github.com/structured-id/ui-core/issues/280)
+
 ## [0.10.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.9.0...ui-profile-v0.10.0) (2026-12-21)
 
 
