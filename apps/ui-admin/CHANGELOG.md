@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.14.0...ui-admin-v0.15.0) (2026-12-22)
+
+
+### Features
+
+* **ui-admin:** configure incoming federated sign-in ([#286](https://github.com/structured-id/ui-core/issues/286)) ([eed1edc](https://github.com/structured-id/ui-core/commit/eed1edc4c3eef7534f2e6cb12f2cd23e274ad5f4)), refs [#285](https://github.com/structured-id/ui-core/issues/285)
+* **ui-admin:** tell external accounts from own profiles ([#281](https://github.com/structured-id/ui-core/issues/281)) ([92e7ffa](https://github.com/structured-id/ui-core/commit/92e7ffa07f4735846e2a42ac59d534766eac397f)), refs [#280](https://github.com/structured-id/ui-core/issues/280)
+
 ## [0.14.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.13.0...ui-admin-v0.14.0) (2026-12-22)
 
 
