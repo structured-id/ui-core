@@ -179,4 +179,48 @@ describe("SiteAdmissionCard", () => {
       false,
     );
   });
+
+  // A refusal that arrives after another address was chosen is about the
+  // earlier address: it is not shown under the new one, as a late success
+  // is not. Bug prevented: a refusal shown as if the chosen address failed.
+  it("shows no late refusal for an address no longer chosen", async () => {
+    rpc.getFederationSite.mockResolvedValue(site([ONE, TWO]));
+    let refuse!: (e: unknown) => void;
+    rpc.signSiteAdmission.mockReturnValueOnce(
+      new Promise((_, reject) => (refuse = reject)),
+    );
+    const w = await mountCard();
+    await w.find("select").setValue(ONE);
+    await button(w, "Create admission").trigger("click");
+    await w.find("select").setValue(TWO);
+    refuse(new RpcError("not this address", "INVALID_ARGUMENT"));
+    await flushPromises();
+    expect(w.find('[data-test="site-admission-sign-failure"]').exists()).toBe(
+      false,
+    );
+    expect(w.find('[data-test="site-admission-statement"]').exists()).toBe(
+      false,
+    );
+  });
+
+  // A browser that refuses the clipboard leaves the statement on show for
+  // copying by hand, and says so instead of claiming it was copied.
+  it("keeps the statement for manual copying when copying is refused", async () => {
+    rpc.getFederationSite.mockResolvedValue(site([ONE]));
+    rpc.signSiteAdmission.mockResolvedValue(answer(ONE));
+    quasar.copyToClipboard.mockRejectedValueOnce(new Error("denied"));
+    const w = await mountCard();
+    await button(w, "Create admission").trigger("click");
+    await flushPromises();
+    await button(w, "Copy").trigger("click");
+    await flushPromises();
+    expect(quasar.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "warning" }),
+    );
+    expect(quasar.notify).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "positive" }),
+    );
+    const shown = w.find('[data-test="site-admission-statement"] textarea');
+    expect((shown.element as HTMLTextAreaElement).value).toBe(signed(ONE));
+  });
 });

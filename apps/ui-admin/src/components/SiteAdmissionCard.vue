@@ -1,13 +1,11 @@
 <template>
   <q-card flat bordered data-test="site-admission">
     <q-card-section>
-      <div class="text-h6">Corporate Profiles from another organization</div>
+      <div class="text-h6">Sign-in details for another organization</div>
       <div class="text-caption text-grey-7">
-        An organization with its own installation lets its Corporate Profiles
-        sign in here only after its administrator adds this installation's
-        signed admission in their console. The admission states, for one sign-in
-        address of this installation, whom it admits there as the login settings
-        stand now. Create it and hand it to that administrator.
+        If another organization asks for your site's sign-in details, choose the
+        sign-in address and send its administrator the signed statement. It
+        shows which profiles this site currently accepts at that address.
       </div>
     </q-card-section>
     <q-separator />
@@ -154,9 +152,12 @@ async function sign() {
     const { response } = await client().signSiteAdmission({ mount: chosen });
     // The statement is the JWS text itself; it is handed over as signed.
     const text = new TextDecoder().decode(response.statement);
+    // An answer about an address no longer chosen is not shown, either way.
     if (mount.value === chosen) statement.value = { mount: chosen, text };
   } catch (err) {
-    signFailure.value = refusalMessage(err, "The admission was not created");
+    if (mount.value === chosen) {
+      signFailure.value = refusalMessage(err, "The admission was not created");
+    }
   } finally {
     signing.value = false;
   }
@@ -164,8 +165,17 @@ async function sign() {
 
 async function copyStatement() {
   if (!statement.value) return;
-  await copyToClipboard(statement.value.text);
-  $q.notify({ type: "positive", message: "Admission copied" });
+  try {
+    await copyToClipboard(statement.value.text);
+    $q.notify({ type: "positive", message: "Admission copied" });
+  } catch {
+    // The statement stays shown in full: it can be selected and copied by hand.
+    $q.notify({
+      type: "warning",
+      message:
+        "The browser did not allow copying. Select the statement above and copy it.",
+    });
+  }
 }
 
 onMounted(readSite);
