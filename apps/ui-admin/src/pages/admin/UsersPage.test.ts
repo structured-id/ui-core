@@ -54,6 +54,7 @@ import UsersPage from "./UsersPage.vue";
 import { useUsersStore } from "#admin/stores/users";
 import { quasarStubs } from "#admin/test-utils/quasar-stubs";
 import { ProfileId } from "@structured-id/ids";
+import { ProfileType } from "@structured-id/proto/sid/v1/identity/identity";
 
 const PROFILE = ProfileId.parse("0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d30");
 const UNKNOWN = ProfileId.parse("0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d31");
@@ -225,6 +226,35 @@ describe("UsersPage", () => {
       id: { value: PROFILE.toBytes() },
     });
     expect(store.profiles).toHaveLength(0);
+  });
+
+  // A nameless external record shows by its record id and its source, and
+  // a missing last login is unknown, not "never". Bug prevented: such rows
+  // rendered as "—" with nothing telling them apart.
+  it("shows a nameless external record by its id and source", async () => {
+    mocks.listProfiles.mockResolvedValue({
+      response: {
+        profiles: [
+          makeProfile({
+            username: "",
+            email: "",
+            givenName: "",
+            familyName: "",
+            formattedName: "",
+            profileType: ProfileType.FEDERATED,
+            lastLoginAt: undefined,
+            federatedSource: {
+              origin: { oneofKind: "personal", personal: {} },
+            },
+          }),
+        ],
+      },
+    });
+    const wrapper = await mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain(`Record ${PROFILE.toString()}`);
+    expect(wrapper.text()).toContain("External: Personal Profile");
+    expect(wrapper.text()).toContain("No data");
   });
 
   it("store.deleteProfile sets error on failure", async () => {
