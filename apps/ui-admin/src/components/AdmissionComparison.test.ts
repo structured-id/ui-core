@@ -62,8 +62,15 @@ describe("AdmissionComparison", () => {
     const entries = w.findAll('[data-test="admission-comparison-entry"]');
     expect(entries).toHaveLength(2);
     expect(entries[0]!.text()).toContain(ROOT);
-    expect(entries[0]!.text()).toContain(
-      "Revision 7: accepts Personal profiles; Corporate profiles of 0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d01",
+    const at = (test: string) =>
+      entries[0]!.get(`[data-test="admission-comparison-${test}"]`).text();
+    expect(at("revision")).toBe("Revision 7");
+    expect(at("personal")).toBe("Personal profiles: accepted");
+    expect(at("corporate")).toBe(
+      "Corporate profiles from other organizations: accepted",
+    );
+    expect(at("sources")).toBe(
+      "Organizations listed: 0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d01",
     );
     expect(
       entries[1]!.find('[data-test="admission-comparison-none"]').exists(),
@@ -73,9 +80,12 @@ describe("AdmissionComparison", () => {
     expect(w.emitted("confirm")).toHaveLength(1);
   });
 
-  // Listed organizations count only while Corporate profiles from other
-  // organizations are accepted, as in the settings form.
-  it("reads a list without the Corporate switch as accepting nobody", () => {
+  // A confirmation compares the switch and the whole list, so both are shown
+  // as stated: a list kept with the switch off is listed and marked as not in
+  // effect, and the switch on with an empty list differs from the switch off.
+  // Bug prevented: two statements that differ in what a confirmation compares
+  // shown alike.
+  it("shows the switch and the whole list as the statement holds them", () => {
     const w = mountComparison({
       reason: AdmissionComparisonReason.NOT_ACCEPTED,
       entries: [
@@ -88,11 +98,30 @@ describe("AdmissionComparison", () => {
             admittedSourceOrganizations: [{ value: ACME }] as never,
           },
         },
+        {
+          mount: SECOND,
+          accepted: {
+            revision: 3n,
+            allowPersonalProfiles: false,
+            allowForeignCorporateProfiles: true,
+            admittedSourceOrganizations: [],
+          },
+        },
       ],
     });
-    expect(w.get('[data-test="admission-comparison-accepted"]').text()).toBe(
-      "Revision 3: accepts nobody",
+    const [off, on] = w.findAll('[data-test="admission-comparison-entry"]');
+    const at = (entry: typeof off, test: string) =>
+      entry!.get(`[data-test="admission-comparison-${test}"]`).text();
+    expect(at(off, "corporate")).toBe(
+      "Corporate profiles from other organizations: not accepted",
     );
+    expect(at(off, "sources")).toBe(
+      "Organizations listed: 0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d01 (not in effect while Corporate profiles are not accepted)",
+    );
+    expect(at(on, "corporate")).toBe(
+      "Corporate profiles from other organizations: accepted",
+    );
+    expect(at(on, "sources")).toBe("Organizations listed: none");
     expect(w.get('[data-test="admission-comparison-reason"]').text()).toContain(
       "did not accept",
     );

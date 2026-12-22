@@ -254,14 +254,6 @@
             <div class="text-h6">Login Configuration</div>
           </q-card-section>
           <q-separator />
-          <q-card-section v-if="store.loginSettings?.comparison">
-            <AdmissionComparison
-              :comparison="store.loginSettings.comparison"
-              :loading="store.loading"
-              :disable="store.loginSettingsUnread"
-              @confirm="saveLoginSettings(true)"
-            />
-          </q-card-section>
           <q-card-section>
             <div class="row q-col-gutter-md">
               <div class="col-12 col-md-6">
@@ -331,6 +323,15 @@
                   v-model:personal="loginForm.allowPersonalProfiles"
                   v-model:foreign="loginForm.allowForeignCorporateProfiles"
                   v-model:sources="admittedSources"
+                />
+                <!-- The confirmation sits with the conditions it confirms. -->
+                <AdmissionComparison
+                  v-if="store.loginSettings?.comparison"
+                  class="q-mt-md"
+                  :comparison="store.loginSettings.comparison"
+                  :loading="store.loading"
+                  :disable="store.loginSettingsUnread"
+                  @confirm="saveLoginSettings(true)"
                 />
               </div>
               <div class="col-12">

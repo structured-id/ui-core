@@ -40,14 +40,30 @@
           <q-item-label class="text-mono" style="word-break: break-all">
             {{ entry.mount }}
           </q-item-label>
-          <q-item-label
-            v-if="entry.accepted"
-            caption
-            data-test="admission-comparison-accepted"
-          >
-            Revision {{ entry.accepted.revision.toString() }}:
-            {{ conditions(entry.accepted) }}
-          </q-item-label>
+          <template v-if="entry.accepted">
+            <q-item-label caption data-test="admission-comparison-revision">
+              Revision {{ entry.accepted.revision.toString() }}
+            </q-item-label>
+            <q-item-label caption data-test="admission-comparison-personal">
+              Personal profiles:
+              {{
+                entry.accepted.allowPersonalProfiles
+                  ? "accepted"
+                  : "not accepted"
+              }}
+            </q-item-label>
+            <q-item-label caption data-test="admission-comparison-corporate">
+              Corporate profiles from other organizations:
+              {{
+                entry.accepted.allowForeignCorporateProfiles
+                  ? "accepted"
+                  : "not accepted"
+              }}
+            </q-item-label>
+            <q-item-label caption data-test="admission-comparison-sources">
+              {{ sources(entry.accepted) }}
+            </q-item-label>
+          </template>
           <q-item-label v-else caption data-test="admission-comparison-none">
             The platform holds no statement for this address.
           </q-item-label>
@@ -100,23 +116,21 @@ const title = computed(() =>
 
 const explanation = computed(() =>
   props.comparison.reason === AdmissionComparisonReason.RECOVERED
-    ? "This site was recovered on an empty installation. Compare the settings above with what the platform last accepted at each address, change them if needed and confirm them. Saving other changes does not open sign-in."
+    ? "This site was recovered on an empty installation. Compare the federated sign-in settings above with what the platform last accepted at each address, change them if needed and confirm them. Saving other changes does not open sign-in."
     : "These settings still decide every sign-in here, but they are not stated to the platform again until you compare them with its record and confirm them.",
 );
 
-/** The conditions a statement accepted, in the terms of the settings above. */
-function conditions(accepted: AcceptedEntryAdmission): string {
-  const parts: string[] = [];
-  if (accepted.allowPersonalProfiles) parts.push("Personal profiles");
-  // As in the settings above: the organizations listed are accepted only
-  // while Corporate profiles from other organizations are.
-  if (
-    accepted.allowForeignCorporateProfiles &&
-    accepted.admittedSourceOrganizations.length > 0
-  ) {
-    const orgs = accepted.admittedSourceOrganizations.map(shown).join(", ");
-    parts.push(`Corporate profiles of ${orgs}`);
-  }
-  return parts.length > 0 ? `accepts ${parts.join("; ")}` : "accepts nobody";
+/**
+ * The organizations a statement lists, all of them: a confirmation compares
+ * the switch and the whole list, so a list kept while Corporate profiles are
+ * not accepted is shown too, marked as not in effect.
+ */
+function sources(accepted: AcceptedEntryAdmission): string {
+  const listed = accepted.admittedSourceOrganizations.map(shown);
+  if (listed.length === 0) return "Organizations listed: none";
+  const inactive = accepted.allowForeignCorporateProfiles
+    ? ""
+    : " (not in effect while Corporate profiles are not accepted)";
+  return `Organizations listed: ${listed.join(", ")}${inactive}`;
 }
 </script>
