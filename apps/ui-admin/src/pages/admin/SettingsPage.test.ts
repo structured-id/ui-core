@@ -266,6 +266,8 @@ vi.mock("quasar", () => ({
 }));
 
 import SettingsPage from "./SettingsPage.vue";
+import AdmissionComparison from "#admin/components/AdmissionComparison.vue";
+import { AdmissionComparisonReason } from "@structured-id/proto/sid/v1/admin/settings";
 import { useSettingsStore } from "#admin/stores/settings";
 import { quasarStubs } from "#admin/test-utils/quasar-stubs";
 import { OrgId, formatUuid } from "@structured-id/ids";
@@ -1379,6 +1381,68 @@ describe("SettingsPage", () => {
       expectedRevision: 2n,
     });
     expect(sent.admittedSourceOrganizations).toBeUndefined();
+  });
+
+  // Settings waiting for comparison after a recovery: an ordinary save sends
+  // no confirmation and leaves them waiting; only the comparison's explicit
+  // confirmation sends one, with the settings as edited. Bug prevented: a
+  // normal save confirming a recovered site and opening incoming entry.
+  it("confirms a waiting comparison only on the explicit confirmation", async () => {
+    const waiting = loginSettings({
+      allowPersonalProfiles: true,
+      revision: 1n,
+      comparison: {
+        reason: AdmissionComparisonReason.RECOVERED,
+        entries: [
+          {
+            mount: "https://login.sid.example.com/i/0123456789abcdef",
+            accepted: {
+              revision: 2n,
+              allowPersonalProfiles: true,
+              allowForeignCorporateProfiles: false,
+              admittedSourceOrganizations: [],
+            },
+          },
+        ],
+      },
+    });
+    realmMocks.getLoginSettings.mockResolvedValueOnce({ response: waiting });
+    realmMocks.updateLoginSettings
+      .mockReturnValueOnce(
+        sentCall(
+          Promise.resolve({ response: { ...waiting, revision: 1n } }),
+          {},
+        ),
+      )
+      .mockReturnValueOnce(
+        sentCall(
+          Promise.resolve({
+            response: loginSettings({
+              allowPersonalProfiles: true,
+              revision: 2n,
+            }),
+          }),
+          {},
+        ),
+      );
+    const wrapper = mountPage(undefined, { section: "login" });
+    await flushPromises();
+    const comparison = wrapper.findComponent(AdmissionComparison);
+    expect(comparison.exists()).toBe(true);
+
+    const saved = await saveLogin(wrapper);
+    expect(saved.confirmComparison).toBe(false);
+    expect(wrapper.findComponent(AdmissionComparison).exists()).toBe(true);
+
+    wrapper.findComponent(AdmissionComparison).vm.$emit("confirm");
+    await flushPromises();
+    const confirmed = realmMocks.updateLoginSettings.mock.lastCall?.[0];
+    expect(confirmed).toMatchObject({
+      confirmComparison: true,
+      allowPersonalProfiles: true,
+      expectedRevision: 1n,
+    });
+    expect(wrapper.findComponent(AdmissionComparison).exists()).toBe(false);
   });
 
   // Each of the four combinations is sent as chosen: one kind never turns

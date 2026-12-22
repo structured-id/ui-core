@@ -284,6 +284,11 @@ export const useSettingsStore = defineStore("settings", () => {
     allowForeignCorporateProfiles?: boolean;
     /** The whole admitted list; absent keeps the stored one. */
     admittedSourceOrganizations?: AdmittedSourceOrganization[];
+    /**
+     * Confirm the settings waiting for comparison, as they stand after this
+     * change, against the platform's record shown with them.
+     */
+    confirmComparison?: boolean;
   }) {
     // A change is decided on the settings as read: the server makes it only
     // while they are still at that revision, so an administrator's change
