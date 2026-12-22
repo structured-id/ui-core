@@ -254,6 +254,14 @@
             <div class="text-h6">Login Configuration</div>
           </q-card-section>
           <q-separator />
+          <q-card-section v-if="store.loginSettings?.comparison">
+            <AdmissionComparison
+              :comparison="store.loginSettings.comparison"
+              :loading="store.loading"
+              :disable="store.loginSettingsUnread"
+              @confirm="saveLoginSettings(true)"
+            />
+          </q-card-section>
           <q-card-section>
             <div class="row q-col-gutter-md">
               <div class="col-12 col-md-6">
@@ -351,7 +359,7 @@
               :loading="store.loading"
               :disable="store.loginSettingsUnread"
               data-test="save-login"
-              @click="saveLoginSettings"
+              @click="saveLoginSettings(false)"
             />
           </q-card-actions>
         </q-card>
@@ -1341,6 +1349,7 @@ import { useRouter } from "vue-router";
 import { useSettingsStore } from "#admin/stores/settings";
 import SiteSummary from "#admin/components/SiteSummary.vue";
 import SiteAdmissionCard from "#admin/components/SiteAdmissionCard.vue";
+import AdmissionComparison from "#admin/components/AdmissionComparison.vue";
 import IncomingFederationSettings, {
   type AdmittedSource,
 } from "#admin/components/IncomingFederationSettings.vue";
@@ -1689,11 +1698,16 @@ function sourcesChanged(): boolean {
   );
 }
 
-async function saveLoginSettings() {
+/**
+ * Save the login form; with `confirm`, also confirm the settings waiting for
+ * comparison as saved, against the platform's record shown with them.
+ */
+async function saveLoginSettings(confirm: boolean) {
   if (!loginForm.value) return;
   try {
     await store.updateLoginSettings({
       ...loginForm.value,
+      confirmComparison: confirm,
       admittedSourceOrganizations: sourcesChanged()
         ? admittedSources.value.map((s) => ({
             organization: OrgId.parse(s.organization).toWire(),
@@ -1709,7 +1723,10 @@ async function saveLoginSettings() {
         .map((s) => s.trim())
         .filter(Boolean),
     });
-    $q.notify({ type: "positive", message: "Login settings saved" });
+    $q.notify({
+      type: "positive",
+      message: confirm ? "Login settings confirmed" : "Login settings saved",
+    });
   } catch {
     $q.notify({ type: "negative", message: store.error ?? "Failed to save" });
   }
