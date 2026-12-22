@@ -248,10 +248,21 @@ export const useSettingsStore = defineStore("settings", () => {
     defaultGroups: string[];
     requiredActions: number[];
   }) {
+    // A change is decided on the settings as read: the server makes it only
+    // while they are still at that revision, so an administrator's change
+    // made meanwhile is never undone by this one.
+    const read = loginSettings.value;
+    if (!read) {
+      error.value = "Load the login settings before changing them";
+      throw new Error(error.value);
+    }
     loading.value = true;
     error.value = null;
     try {
-      const { response } = await getRealmClient().updateLoginSettings(update);
+      const { response } = await getRealmClient().updateLoginSettings({
+        ...update,
+        expectedRevision: read.revision,
+      });
       loginSettings.value = response;
       return response;
     } catch (err) {

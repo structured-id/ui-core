@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, shallowMount } from "@vue/test-utils";
 import { reactive } from "vue";
+import { ProfileId } from "@structured-id/ids";
 
 const ID = "0192f3a4-7c1e-7b2a-9d4e-00000000000a";
 
@@ -77,7 +78,12 @@ describe.each([
       credentials: [],
       sessions: [],
       // UserDetailPage loads the lists only for a loaded profile.
-      currentProfile: { id: ID, principals: [], roles: [] },
+      // The answered Profile names itself by its wire identifier.
+      currentProfile: {
+        id: ProfileId.parse(ID).toWire(),
+        principals: [],
+        roles: [],
+      },
       [first]: pending(),
     };
     for (const name of dependent) store[name] = vi.fn();

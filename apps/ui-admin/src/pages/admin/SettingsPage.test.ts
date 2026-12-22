@@ -910,6 +910,41 @@ describe("SettingsPage", () => {
     expect(featureMocks.setFeature).toHaveBeenCalledOnce();
   });
 
+  // A login settings change names the revision it was decided on, so the
+  // server refuses it over another administrator's later change. Bug
+  // prevented: the change was sent without a revision and replaced settings
+  // changed meanwhile.
+  it("saves login settings at the revision they were read at", async () => {
+    realmMocks.getLoginSettings.mockResolvedValueOnce({
+      response: {
+        defaultRoles: [],
+        defaultGroups: [],
+        requiredActions: [],
+        revision: 7n,
+      },
+    });
+    realmMocks.updateLoginSettings.mockResolvedValueOnce({
+      response: {
+        defaultRoles: [],
+        defaultGroups: [],
+        requiredActions: [],
+        revision: 8n,
+      },
+    });
+    mountPage();
+    await flushPromises();
+    const store = useSettingsStore();
+
+    await store.updateLoginSettings({
+      defaultRoles: [],
+      defaultGroups: [],
+      requiredActions: [],
+    });
+    expect(realmMocks.updateLoginSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ expectedRevision: 7n }),
+    );
+  });
+
   it("store.updatePasswordPolicy calls security client", async () => {
     const policy = {
       rules: [
