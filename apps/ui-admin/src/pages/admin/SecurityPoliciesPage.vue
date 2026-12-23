@@ -419,6 +419,16 @@
               @click="store.fetchAnomalyEventLog(undefined, true)"
             />
           </div>
+          <!-- An event names the country of its address: the licence of the
+               database it came from asks for this link beside it. -->
+          <div
+            v-if="store.anomalyEvents.length"
+            class="text-caption text-grey q-mt-sm"
+          >
+            <a href="https://db-ip.com" target="_blank" rel="noopener"
+              >IP Geolocation by DB-IP</a
+            >
+          </div>
         </div>
       </q-tab-panel>
 
