@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.16.0...ui-admin-v0.17.0) (2026-12-23)
+
+
+### Features
+
+* **ui-admin:** credit DB-IP under the anomaly log ([#291](https://github.com/structured-id/ui-core/issues/291)) ([c41bd73](https://github.com/structured-id/ui-core/commit/c41bd73c9d65efb2bc88c6557636b512804a7f67)), refs [#290](https://github.com/structured-id/ui-core/issues/290)
+
 ## [0.16.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.15.0...ui-admin-v0.16.0) (2026-12-22)
 
 
