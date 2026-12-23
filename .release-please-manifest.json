@@ -1,5 +1,5 @@
 {
   ".": "4.32.0",
   "apps/ui-admin": "0.16.0",
-  "apps/ui-profile": "0.10.0"
+  "apps/ui-profile": "0.11.0"
 }
