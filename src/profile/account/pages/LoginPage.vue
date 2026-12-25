@@ -136,8 +136,8 @@ function loginPassingCaptcha(
 }
 
 // Back to the authorization request the issuer sent the browser here for
-// (`rd`, validated against this installation's origin), or into the
-// account pages.
+// (`rd`, validated against this installation's origin) or the console page
+// the installation confirms, or into the account pages.
 const { onLoginSuccess } = useLoginSuccess("/account", {
   issuerOrigin: window.location.origin,
 });

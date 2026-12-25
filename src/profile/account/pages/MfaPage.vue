@@ -3,7 +3,7 @@
     <q-banner v-if="!pending" class="bg-grey-3" rounded>
       There is no sign-in waiting for a second factor in this tab.
       <template #action>
-        <q-btn flat label="Sign in" to="/account/login" />
+        <q-btn flat label="Sign in" :to="signInAgain" />
       </template>
     </q-banner>
 
@@ -99,7 +99,7 @@
     <q-banner v-else-if="methods.length === 0" class="bg-grey-3" rounded>
       This account's second factor cannot be used on this page.
       <template #action>
-        <q-btn flat label="Sign in again" to="/account/login" />
+        <q-btn flat label="Sign in again" :to="signInAgain" />
       </template>
     </q-banner>
 
@@ -117,6 +117,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import { StepUpMethod } from "@structured-id/proto/sid/v1/authn/auth";
 import { ErrorReason } from "@structured-id/proto/sid/v1/common/errors";
 import {
@@ -144,6 +145,13 @@ import {
   totpKeyUri,
 } from "../../../index";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
+import { withContinuation } from "../continuation";
+
+const route = useRoute();
+/** The sign-in page, for the same request or console page. */
+const signInAgain = computed(() =>
+  withContinuation("/account/login", route.query),
+);
 
 const pending = pendingSignIn();
 const { onLoginSuccess } = useLoginSuccess("/account", {
