@@ -75,12 +75,22 @@ describe("installation session", () => {
     await expect(endInstallationSession()).rejects.toBeInstanceOf(RpcError);
   });
 
-  // The account pages of the installation, without a doubled slash: the
-  // sign-in and the account link of an installation on its own URL.
-  it("signs in at the installation's account pages", () => {
-    expect(installationSignInUrl("https://sid.example.com/admin/users")).toBe(
-      "https://sid.example.com/account/",
-    );
+  // An installation on its own URL signs in at its sign-in page, returning to
+  // the console page the user opened, on its own host or a relocated
+  // console's; the account link has no doubled slash. Bug prevented: the
+  // opened page dropped, so an administrator who signed in for the console
+  // ended in their account.
+  it("signs in at the installation's own page and returns to the console", () => {
+    for (const page of [
+      "https://sid.example.com/admin/users?tab=roles",
+      "https://admin.example.com/users",
+    ]) {
+      const signIn = new URL(installationSignInUrl(page)!);
+      expect(`${signIn.origin}${signIn.pathname}`).toBe(
+        "https://sid.example.com/account/login",
+      );
+      expect([...signIn.searchParams]).toEqual([["rd", page]]);
+    }
     expect(installationAccountUrl()).toBe("https://sid.example.com/account/");
     expect(installationTransport()).toBeDefined();
   });

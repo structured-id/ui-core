@@ -62,6 +62,9 @@ vi.mock("../../../index", () => ({
     e instanceof Refused ? { reasonCode: e.reasonCode, metadata: {} } : null,
 }));
 
+const RD = "https://sid.example.com/admin/users";
+vi.mock("vue-router", () => ({ useRoute: () => ({ query: { rd: RD } }) }));
+
 import { ErrorReason } from "@structured-id/proto/sid/v1/common/errors";
 
 import MfaPage from "./MfaPage.vue";
@@ -79,7 +82,12 @@ function mountPage() {
         QForm: { template: "<form><slot /></form>" },
         QInput: true,
         QCheckbox: true,
-        QBtn: true,
+        QBtn: {
+          name: "QBtn",
+          props: ["to"],
+          emits: ["click"],
+          template: "<button @click=\"$emit('click')\" />",
+        },
       },
     },
   });
@@ -330,5 +338,21 @@ describe("MfaPage", () => {
   it("says there is no sign-in to complete without one", () => {
     const w = mountPage();
     expect(w.text()).toContain("no sign-in waiting");
+  });
+
+  // Starting again keeps the page or request the sign-in was made for.
+  // Bug prevented: a sign-in begun anew here ending in the account instead
+  // of the console page or application that sent the user.
+  it("starts again for the same waiting page", () => {
+    for (const pending of [
+      null,
+      { secondFactors: [99], enrollableFactors: [] },
+    ]) {
+      api.pending = pending;
+      const again = mountPage().findComponent({ name: "QBtn" });
+      expect(again.props("to")).toBe(
+        `/account/login?rd=${encodeURIComponent(RD)}`,
+      );
+    }
   });
 });

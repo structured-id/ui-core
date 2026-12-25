@@ -146,15 +146,13 @@ function base(): string {
 
 /**
  * Where a signed-out user signs in to come back to `returnTo`, the page they
- * opened: the start the host names, with `returnTo` as its `rd` (the site
- * checks it is a page of its console), or the installation's account pages;
- * null when the host offers no sign-in now.
+ * opened: the start the host names, or the installation's own sign-in page,
+ * with `returnTo` as its `rd` (the installation checks it is a page of its
+ * console); null when the host offers no sign-in now.
  */
 export function installationSignInUrl(returnTo: string): string | null {
-  const own = `${base()}/account/`;
-  if (_signIn === undefined) return own;
   if (_signIn === null) return null;
-  const start = new URL(_signIn);
+  const start = new URL(_signIn ?? `${base()}/account/login`);
   start.searchParams.set("rd", returnTo);
   return start.toString();
 }

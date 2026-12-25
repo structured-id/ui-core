@@ -4,8 +4,11 @@
  * A sign-in that an authorization request sent the user to (`rd`, the
  * continuation of that request at the issuer) returns the browser there: the
  * ceremony has set the issuer's IdP session cookie, and the authorization
- * endpoint completes the request with it. Any other `rd` is ignored, so the
- * sign-in page never redirects to an address it did not validate.
+ * endpoint completes the request with it. A direct sign-in the installation's
+ * console sent the user to returns to the console page they opened, once the
+ * installation confirms it is one of its console's. Any other `rd` is
+ * ignored, so the sign-in page never redirects to an address nobody
+ * validated.
  *
  * Otherwise the app's own session comes from its BFF: the handler reads it
  * from the BFF's /auth/userinfo and navigates within the app.
@@ -16,6 +19,7 @@ import { useAuthStore } from "../../index";
 import { checkBffSession } from "../../index";
 import type { PendingSignIn } from "../pendingSignIn";
 import { signInEntryOf } from "../signInEntry";
+import { readSignInContext } from "./useAuthApi";
 
 export interface LoginSuccessResult {
   sessionId?: SessionId;
@@ -39,6 +43,11 @@ export interface LoginSuccessOptions {
    * followed.
    */
   issuerOrigin?: string;
+  /**
+   * Has the installation confirm a console page to return to; rejects for an
+   * address it does not confirm. Its sign-in surface by default.
+   */
+  readContext?: (continuation: string) => Promise<unknown>;
   /** Leave the app for an absolute URL; defaults to `window.location.assign`. */
   leaveTo?: (url: string) => void;
 }
@@ -92,8 +101,32 @@ export function authorizationContinuation(
 }
 
 /**
- * Create a login success handler: back to the authorization request the
- * user signs in for, or into the app at `redirectTo`.
+ * `rd` when the installation confirms it now as a page of its console: a
+ * console moved while the user signed in is no longer returned to. Null for
+ * anything else, and without asking for an address of an authorization
+ * endpoint, which is a request's continuation or nothing.
+ */
+async function confirmedConsolePage(
+  rd: unknown,
+  confirm: (continuation: string) => Promise<unknown>,
+): Promise<string | null> {
+  if (typeof rd !== "string") return null;
+  try {
+    const { protocol, pathname } = new URL(rd);
+    if (!/^https?:$/.test(protocol) || AUTHORIZE_PATH.test(pathname)) {
+      return null;
+    }
+    await confirm(rd);
+    return rd;
+  } catch {
+    // Refused, or nobody answered: the user goes into the app.
+    return null;
+  }
+}
+
+/**
+ * Create a login success handler: back to the authorization request or the
+ * console page the user signs in for, or into the app at `redirectTo`.
  *
  * @example
  * ```vue
@@ -124,11 +157,13 @@ export function useLoginSuccess(
       });
       return;
     }
+    const { rd } = router.currentRoute.value.query;
     const back = options.issuerOrigin
-      ? authorizationContinuation(
-          router.currentRoute.value.query.rd,
-          options.issuerOrigin,
-        )
+      ? (authorizationContinuation(rd, options.issuerOrigin) ??
+        (await confirmedConsolePage(
+          rd,
+          options.readContext ?? readSignInContext,
+        )))
       : null;
     if (back) {
       (options.leaveTo ?? ((url: string) => window.location.assign(url)))(back);

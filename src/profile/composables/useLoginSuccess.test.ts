@@ -193,6 +193,67 @@ describe("useLoginSuccess (BFF cookie mode)", () => {
     expect(router.currentRoute.value.path).toBe("/account");
   });
 
+  // A direct sign-in sent from the installation's console returns to the page
+  // the user opened, on its own or a relocated host, once the installation
+  // confirms that page with the sign-in complete. Bug prevented: an
+  // administrator signing in for the console left in their account.
+  it("returns to the console page the installation confirms", async () => {
+    for (const page of [
+      `${ISSUER}/admin/users?tab=roles`,
+      "https://admin.example.com/users",
+    ]) {
+      const leaveTo = vi.fn();
+      const readContext = vi.fn().mockResolvedValue({ issuer: ISSUER });
+      const { result, router } = await withApp(
+        () =>
+          useLoginSuccess("/account", {
+            issuerOrigin: ISSUER,
+            leaveTo,
+            readContext,
+          }),
+        `/login?rd=${encodeURIComponent(page)}`,
+      );
+
+      await result.onLoginSuccess();
+
+      expect(readContext).toHaveBeenCalledExactlyOnceWith(page);
+      expect(leaveTo).toHaveBeenCalledExactlyOnceWith(page);
+      expect(router.currentRoute.value.path).toBe("/login");
+    }
+    expect(mockCheckBffSession).not.toHaveBeenCalled();
+  });
+
+  // A page the installation does not confirm, or an authorization endpoint's
+  // address that is no valid continuation, is never followed; the latter is
+  // not even asked about. Bug prevented: an open redirect through the
+  // console's return.
+  it("follows no page the installation refuses", async () => {
+    mockCheckBffSession.mockResolvedValue(null);
+    for (const [rd, asked] of [
+      ["https://evil.example.com/", 1],
+      [`${ISSUER}/oauth2/authorize?client_id=app`, 0],
+      ["javascript:alert(1)", 0],
+    ] as const) {
+      const leaveTo = vi.fn();
+      const readContext = vi.fn().mockRejectedValue(new Error("refused"));
+      const { result, router } = await withApp(
+        () =>
+          useLoginSuccess("/account", {
+            issuerOrigin: ISSUER,
+            leaveTo,
+            readContext,
+          }),
+        `/login?rd=${encodeURIComponent(rd)}`,
+      );
+
+      await result.onLoginSuccess();
+
+      expect(readContext, rd).toHaveBeenCalledTimes(asked);
+      expect(leaveTo, rd).not.toHaveBeenCalled();
+      expect(router.currentRoute.value.path).toBe("/account");
+    }
+  });
+
   // Without an issuer origin no rd is followed at all.
   it("follows no rd without an issuer origin", async () => {
     mockCheckBffSession.mockResolvedValue(null);
