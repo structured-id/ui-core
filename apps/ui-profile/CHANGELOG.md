@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/structured-id/ui-core/compare/ui-profile-v0.11.0...ui-profile-v0.11.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** take the current proto release ([#301](https://github.com/structured-id/ui-core/issues/301)) ([da4d777](https://github.com/structured-id/ui-core/commit/da4d77722e88b9df7afe9a6dc905521ae8db05a5)), refs [#300](https://github.com/structured-id/ui-core/issues/300)
+
 ## [0.11.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.10.0...ui-profile-v0.11.0) (2026-12-22)
 
 
