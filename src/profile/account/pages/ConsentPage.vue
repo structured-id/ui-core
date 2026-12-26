@@ -126,6 +126,26 @@
         </q-list>
       </q-card-section>
       <q-card-section
+        v-else-if="approvedBefore.length"
+        data-test="consent-approved-before"
+      >
+        <div class="text-subtitle2">Information you approved before</div>
+        <div class="text-body2">
+          The application receives these details as you approved them. Nothing
+          else from your profile is shared.
+        </div>
+        <q-list dense>
+          <q-item v-for="detail in approvedBefore" :key="detail.name">
+            <q-item-section>
+              <q-item-label>{{ detail.label }}</q-item-label>
+              <q-item-label v-if="detail.value !== undefined" caption>
+                {{ detail.value }}
+              </q-item-label>
+            </q-item-section>
+          </q-item>
+        </q-list>
+      </q-card-section>
+      <q-card-section
         v-else-if="!parts.requiredMissing.length"
         class="text-body2"
         data-test="consent-sign-in-only"
@@ -206,6 +226,7 @@ const {
   review,
   choices,
   parts,
+  approvedBefore,
   complete,
   deciding,
   failure,
