@@ -54,6 +54,7 @@ vi.mock("vue-router", () => ({ useRoute: () => ({ query }) }));
 import ConsentPage from "./ConsentPage.vue";
 import { AuthorizationStep } from "../../composables/useConsentApi";
 import { ClaimType } from "@structured-id/proto/sid/v1/common/claims";
+import { fieldLeaf, innerNode, leafNode } from "../../../utils/profileTree";
 
 const OPERATION = "0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d9e";
 
@@ -117,6 +118,22 @@ function unverifiable(
     type,
     requiresVerification,
   };
+}
+
+/** Field `name` holding `value`, opened at the root of a tree of 16 leaves. */
+async function openingOf(name: string, value: Uint8Array) {
+  const opening = {
+    name,
+    schemaVersion: "v1",
+    value,
+    salt: new Uint8Array(32).fill(7),
+    leafIndex: 0,
+    siblings: Array.from({ length: 4 }, () => new Uint8Array(32).fill(1)),
+  };
+  const leaf = await fieldLeaf("v1", name, opening.salt, value);
+  let root = await leafNode(leaf!);
+  for (const sibling of opening.siblings) root = await innerNode(root, sibling);
+  return { root, opening };
 }
 
 const assign = vi.fn();
@@ -425,6 +442,101 @@ describe("ConsentPage", () => {
     expect(w.find('[data-test="consent-sign-in-only"]').exists()).toBe(true);
     expect(w.findAll(".claim")).toHaveLength(0);
     expect(action(w, "Allow").attributes("disabled")).toBeUndefined();
+  });
+
+  // Only the application is decided when the disclosure approved before for
+  // its organization answers its request: the page lists what the
+  // application receives from it, offers no choice of it, and the approval
+  // carries none of it. Bug prevented: a page saying that no details are
+  // given right before the approved ones are sent.
+  it("shows the details approved before when only the application is decided", async () => {
+    const value = new TextEncoder().encode("Alice");
+    const given = await openingOf("given_name", value);
+    const review = {
+      ...REVIEW,
+      step: AuthorizationStep.AWAITING_CONSENT,
+      claims: [],
+      presentation: {
+        revision: 2n,
+        root: given.root,
+        shared: [given.opening],
+        attested: [],
+      },
+    };
+    api.getConsent.mockResolvedValue(review);
+    api.submitConsent.mockResolvedValue({
+      step: AuthorizationStep.APPROVED,
+      continuationUri: "https://sid.example.com/oauth2/authorize?op=x",
+    });
+    const w = mountPage();
+    // The openings are hashed off the microtask queue.
+    await vi.waitFor(() => expect(action(w, "Allow")).toBeDefined());
+
+    const approved = w.find('[data-test="consent-approved-before"]');
+    expect(approved.text()).toContain("First name");
+    expect(approved.text()).toContain("Alice");
+    expect(w.findAll(".options")).toHaveLength(0);
+    expect(w.find('[data-test="consent-sign-in-only"]').exists()).toBe(false);
+
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+    expect(api.submitConsent).toHaveBeenCalledWith(
+      review,
+      DECISION.APPROVE,
+      [],
+      [],
+      [],
+    );
+  });
+
+  // A detail whose opening does not lead to the disclosure's root is not
+  // shown as approved, and nothing can be decided on it.
+  it("shows no approved detail its root does not commit to", async () => {
+    const given = await openingOf(
+      "given_name",
+      new TextEncoder().encode("Alice"),
+    );
+    api.getConsent.mockResolvedValue({
+      ...REVIEW,
+      step: AuthorizationStep.AWAITING_CONSENT,
+      claims: [],
+      presentation: {
+        revision: 2n,
+        root: new Uint8Array(32),
+        shared: [given.opening],
+        attested: [],
+      },
+    });
+    const w = mountPage();
+    await vi.waitFor(() =>
+      expect(w.find(".banner").text()).toContain("could not be checked"),
+    );
+
+    expect(w.text()).not.toContain("Alice");
+    expect(action(w, "Allow")).toBeUndefined();
+  });
+
+  // An approved disclosure that shares nothing of the request leaves the
+  // sign-in alone, and the page says so.
+  it("says the application receives the sign-in alone when the approval shares nothing", async () => {
+    api.getConsent.mockResolvedValue({
+      ...REVIEW,
+      step: AuthorizationStep.AWAITING_CONSENT,
+      claims: [],
+      presentation: {
+        revision: 2n,
+        root: new Uint8Array(32),
+        shared: [],
+        attested: [],
+      },
+    });
+    const w = mountPage();
+    await flushPromises();
+
+    expect(w.find('[data-test="consent-sign-in-only"]').exists()).toBe(true);
+    expect(w.find('[data-test="consent-approved-before"]').exists()).toBe(
+      false,
+    );
   });
 
   // A claim the application requires stays a visible condition when the

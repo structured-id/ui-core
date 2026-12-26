@@ -20,6 +20,7 @@ import {
   type FieldInclusion,
   type FieldOpening,
   type FlowState,
+  type HeldPresentation,
 } from "@structured-id/proto/sid/v1/authn/auth_flow";
 import {
   ClaimRequestLevel,
@@ -39,6 +40,7 @@ export type {
   FieldInclusion,
   FieldOpening,
   FlowState,
+  HeldPresentation,
 };
 
 /**

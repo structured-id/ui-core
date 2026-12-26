@@ -22,6 +22,7 @@ import {
   submitConsent,
   type ConsentDetails,
   type FlowState,
+  type HeldPresentation,
 } from "./useConsentApi";
 import { refusalMessage } from "../../utils/rpcRefusal";
 
@@ -91,6 +92,12 @@ export function useConsentReview(reference: () => string, leave: ConsentLeave) {
         await present(details);
         return;
       }
+      // What the review says is already approved is shown only as the
+      // disclosure's root commits to it.
+      if (details.presentation && !(await heldHolds(details.presentation))) {
+        failure.value = "Your details could not be checked for this sign-in";
+        return;
+      }
       for (const claim of consentReviewParts(details).offered) {
         if (claim.allowed.length === 1) choices[claim.name] = claim.allowed[0];
       }
@@ -111,6 +118,14 @@ export function useConsentReview(reference: () => string, leave: ConsentLeave) {
     }
   }
 
+  /** Whether every value and confirmation of `held` leads to its root. */
+  async function heldHolds(held: HeldPresentation): Promise<boolean> {
+    return (
+      (await openingsHold(held.root, held.shared)) &&
+      (await inclusionsHold(held.root, held.attested))
+    );
+  }
+
   /**
    * Present the held disclosure `details` gives, an operation the holder's
    * consent already covers: nothing is shown and nothing is chosen. Each
@@ -120,11 +135,7 @@ export function useConsentReview(reference: () => string, leave: ConsentLeave) {
    */
   async function present(details: ConsentDetails) {
     const held = details.presentation;
-    if (
-      !held ||
-      !(await openingsHold(held.root, held.shared)) ||
-      !(await inclusionsHold(held.root, held.attested))
-    ) {
+    if (!held || !(await heldHolds(held))) {
       failure.value = "Your details could not be checked for this sign-in";
       return;
     }
