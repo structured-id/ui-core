@@ -208,6 +208,9 @@ export const REFUSAL_TEXTS: Readonly<
     "This issuer already has an entry connection.",
   [ErrorReason.SITE_ADMISSION_NOT_AUTHENTIC]:
     "This site's admission statement could not be verified.",
+  // Which check refused is not said, so neither does the text.
+  [ErrorReason.CLAIM_FRESHNESS_NOT_PERMITTED]:
+    "This site's request to check these details was refused.",
   [ErrorReason.SITE_ADMISSION_REVISION_CONFLICT]:
     "This settings revision is already held with other conditions.",
   [ErrorReason.SITE_ADMISSION_SUPERSEDED]:
