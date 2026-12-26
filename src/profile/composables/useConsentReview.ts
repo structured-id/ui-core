@@ -11,6 +11,8 @@ import {
   AuthorizationStep,
   ClaimSharing,
   ConsentDecision,
+  consentClaimLabel,
+  consentConfirmationLabel,
   consentReviewParts,
   getConsent,
   getFlowState,
@@ -56,6 +58,29 @@ export function useConsentReview(reference: () => string, leave: ConsentLeave) {
       ? consentReviewParts(review.value)
       : { offered: [], absent: [], requiredMissing: [] },
   );
+
+  /**
+   * What the application receives of a disclosure approved before, when only
+   * the application is decided: each value, and each confirmation without
+   * one. Empty for any other review.
+   */
+  const approvedBefore = computed(() => {
+    const held = review.value?.presentation;
+    if (!held) return [];
+    const text = new TextDecoder();
+    return [
+      ...held.shared.map((opening) => ({
+        name: opening.name,
+        label: consentClaimLabel(opening.name),
+        value: text.decode(opening.value),
+      })),
+      ...held.attested.map((inclusion) => ({
+        name: inclusion.name,
+        label: consentConfirmationLabel(inclusion.name),
+        value: undefined,
+      })),
+    ];
+  });
 
   /**
    * Every value has its sharing chosen, and nothing required is missing: an
@@ -226,6 +251,7 @@ export function useConsentReview(reference: () => string, leave: ConsentLeave) {
     review,
     choices,
     parts,
+    approvedBefore,
     complete,
     loading,
     deciding,

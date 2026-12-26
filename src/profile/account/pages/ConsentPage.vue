@@ -226,6 +226,7 @@ const {
   review,
   choices,
   parts,
+  approvedBefore,
   complete,
   deciding,
   failure,
@@ -248,28 +249,6 @@ const question = computed(() => {
   return identity
     ? `Allow ${app} to sign you in as ${identity}?`
     : `Allow ${app} to sign you in?`;
-});
-
-/**
- * What the application receives of a disclosure approved before, when only
- * the application is decided: each value, and each confirmation without one.
- */
-const approvedBefore = computed(() => {
-  const held = review.value?.presentation;
-  if (!held) return [];
-  const text = new TextDecoder();
-  return [
-    ...held.shared.map((opening) => ({
-      name: opening.name,
-      label: consentClaimLabel(opening.name),
-      value: text.decode(opening.value),
-    })),
-    ...held.attested.map((inclusion) => ({
-      name: inclusion.name,
-      label: consentConfirmationLabel(inclusion.name),
-      value: undefined,
-    })),
-  ];
 });
 
 function labels(claims: ConsentClaim[]): string {
