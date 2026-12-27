@@ -4,34 +4,55 @@ import {
   createRouter,
   type RouteRecordRaw,
 } from "vue-router";
-import ceRoutes, { adminRoutes, consolePages } from "./routes";
-import { consoleNav } from "#admin/navigation";
+import ceRoutes, { adminRoutes, consoleSections } from "./routes";
+import type { ConsoleNavGroup, ConsoleSection } from "#admin/composition";
 
-describe("adminRoutes", () => {
-  // An extended console adds its pages beside the CE pages under the same
-  // layout, and its menu entries after the CE entries, instead of copying
-  // the CE route table.
-  it("adds extension pages and menu entries to the console", () => {
-    const eePage = {
+const ldap: ConsoleSection = {
+  icon: "sym_o_lan",
+  label: "LDAP",
+  pages: [
+    {
       path: "ldap",
       name: "admin-ldap",
       component: () => Promise.resolve({}),
-    };
-    const eeNav = { to: "/ldap", icon: "sym_o_lan", label: "LDAP" };
+    },
+  ],
+};
 
-    const [layout] = adminRoutes({ pages: [eePage], nav: [eeNav] });
+/** The menu entries of the console layout in `routes`. */
+function menu(routes: RouteRecordRaw[]) {
+  const groups = routes[0].meta?.nav as ConsoleNavGroup[];
+  return groups.flatMap((group) => group.links);
+}
+
+describe("adminRoutes", () => {
+  // An extended console adds its sections after the CE sections under the
+  // same layout, in the routes and the menu alike, instead of copying the CE
+  // route table.
+  it("adds extension sections to the console", () => {
+    const [layout] = adminRoutes({ sections: [ldap] });
+    const [ce] = adminRoutes();
 
     // Relative to the console's base, wherever the installation serves it.
     expect(layout.path).toBe("/");
-    expect(layout.children).toEqual([...consolePages, eePage]);
-    expect(layout.meta?.nav).toEqual([...consoleNav, eeNav]);
+    expect(layout.children).toEqual([...(ce.children ?? []), ...ldap.pages]);
+    expect(menu([layout])).toEqual([
+      ...menu([ce]),
+      { to: "/ldap", icon: "sym_o_lan", label: "LDAP" },
+    ]);
   });
 
-  // Without an extension the console is exactly the CE console.
-  it("is the CE console without an extension", () => {
-    const [layout] = adminRoutes();
-    expect(layout.children).toEqual(consolePages);
-    expect(layout.meta?.nav).toEqual(consoleNav);
+  // Every CE page and entry is there, and each entry opens a page of the
+  // console. Bug prevented: a menu entry leading to the not-found page.
+  it("opens a page from every menu entry", () => {
+    const routes = adminRoutes();
+    const router = createRouter({ history: createMemoryHistory(), routes });
+    const entries = menu(routes);
+    expect(entries).toHaveLength(consoleSections.length);
+    for (const { to } of entries) {
+      expect(router.resolve(to).matched[0].path, to).toBe("/");
+      expect(router.resolve(to).name, to).toMatch(/^admin-/);
+    }
   });
 
   // A page shown without the console's session (signed out, unavailable,
@@ -64,8 +85,8 @@ describe("adminRoutes", () => {
   it("names no placement in any route or menu entry", () => {
     const paths = [
       ...adminRoutes().map((r) => r.path),
-      ...consolePages.map((r) => r.path),
-      ...consoleNav.map((n) => n.to),
+      ...(adminRoutes()[0].children ?? []).map((r) => r.path),
+      ...menu(adminRoutes()).map((n) => n.to),
     ];
     // `/admin-roles` is a page, not the prefix.
     expect(paths.filter((p) => /^\/admin(\/|$)/.test(p))).toEqual([]);
@@ -87,7 +108,7 @@ describe("the site summary's routes", () => {
 
   // The CE console, built as its own application builds it, says its
   // installation serves a Community organization. An extended console built
-  // as it builds its router (pages and menu entries, nothing else) names no
+  // as it builds its router (its sections, nothing else) names no
   // kind: the shared table gives it none, whatever its edition.
   it("names the organization's kind only where the application says it", async () => {
     expect(await settingsProps(ceRoutes, "/settings")).toEqual({
@@ -95,16 +116,7 @@ describe("the site summary's routes", () => {
       organizationKind: "Community",
       loginSections: [],
     });
-    const extended = adminRoutes({
-      pages: [
-        {
-          path: "ldap",
-          name: "admin-ldap",
-          component: () => Promise.resolve({}),
-        },
-      ],
-      nav: [{ to: "/ldap", icon: "sym_o_lan", label: "LDAP" }],
-    });
+    const extended = adminRoutes({ sections: [ldap] });
     expect(await settingsProps(extended, "/settings")).toEqual({
       section: undefined,
       organizationKind: undefined,

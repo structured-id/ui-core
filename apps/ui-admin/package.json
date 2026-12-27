@@ -8,7 +8,8 @@
   "productName": "StructuredID Admin",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./composition": "./src/composition.ts"
   },
   "files": [
     "src",
