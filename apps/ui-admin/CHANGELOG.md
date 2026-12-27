@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.17.1...ui-admin-v0.18.0) (2026-12-27)
+
+
+### Features
+
+* **ui-admin:** compose the console from sections ([#306](https://github.com/structured-id/ui-core/issues/306)) ([9db9870](https://github.com/structured-id/ui-core/commit/9db98702a96e98d095f9951432afe9885830097e)), refs [#305](https://github.com/structured-id/ui-core/issues/305)
+
 ## [0.17.1](https://github.com/structured-id/ui-core/compare/ui-admin-v0.17.0...ui-admin-v0.17.1) (2026-12-26)
 
 
