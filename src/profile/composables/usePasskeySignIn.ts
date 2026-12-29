@@ -16,11 +16,16 @@ import {
   refusalMessage,
 } from "../../index";
 import {
+  verifyCaptcha,
   webAuthnAuthenticationFinish,
   webAuthnAuthenticationStart,
 } from "./useAuthApi";
 import type { PendingSignIn } from "../pendingSignIn";
-import { withCaptcha, type CaptchaOptions } from "./useCaptcha";
+import {
+  withCaptcha,
+  type CaptchaOptions,
+  type CaptchaVerifier,
+} from "./useCaptcha";
 
 /** What the finished ceremony gives the caller. */
 export interface PasskeySignIn {
@@ -45,8 +50,13 @@ export interface PasskeyIssuer {
    * a passkey that names its account itself.
    */
   start: (login?: string) => Promise<{ options: Uint8Array }>;
-  /** Verify the assertion that signs a challenge of `start`. */
+  /**
+   * Verify the assertion that signs a challenge of `start`; carries the
+   * metadata of `spendCaptchaPass`, the pass of a CAPTCHA solved for it.
+   */
   finish: (assertion: Uint8Array) => Promise<PasskeySignIn>;
+  /** Exchange a CAPTCHA this issuer asked for, solved, for its pass. */
+  verifyCaptcha: CaptchaVerifier;
 }
 
 /** The installation's own sign-in service. */
@@ -56,6 +66,7 @@ const installation: PasskeyIssuer = {
     const finished = await webAuthnAuthenticationFinish(assertion);
     return { sessionId: finished.sessionId, pending: finished.pending };
   },
+  verifyCaptcha,
 };
 
 /**
@@ -76,10 +87,13 @@ export async function passkeyCeremony(
   issuer: PasskeyIssuer = installation,
 ): Promise<PasskeySignIn> {
   const principal = login || undefined;
-  return withCaptcha(async () => {
-    const started = await issuer.start(principal);
-    return issuer.finish(await getPasskey(started.options));
-  }, captcha);
+  return withCaptcha(
+    async () => {
+      const started = await issuer.start(principal);
+      return issuer.finish(await getPasskey(started.options));
+    },
+    { ...captcha, verify: issuer.verifyCaptcha },
+  );
 }
 
 /** Options of {@link usePasskeySignIn}. */
@@ -203,14 +217,17 @@ export function usePasskeySignIn(options: PasskeySignInOptions) {
     let picked: Uint8Array | null =
       Date.now() - mine.since < CHALLENGE_LIFE_MS ? assertion : null;
     await complete(null, () =>
-      withCaptcha(async () => {
-        const first = picked;
-        picked = null;
-        // The challenge expired, or a CAPTCHA refusal spent it: ask again.
-        return issuer.finish(
-          first ?? (await getPasskey((await issuer.start()).options)),
-        );
-      }, options.captcha),
+      withCaptcha(
+        async () => {
+          const first = picked;
+          picked = null;
+          // The challenge expired, or a CAPTCHA refusal spent it: ask again.
+          return issuer.finish(
+            first ?? (await getPasskey((await issuer.start()).options)),
+          );
+        },
+        { ...options.captcha, verify: issuer.verifyCaptcha },
+      ),
     );
   }
 

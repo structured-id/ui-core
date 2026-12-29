@@ -15,13 +15,27 @@ import { solveCaptchaWidget } from "../../utils/captchaWidget";
 import { holdCaptchaPass } from "../captchaPass";
 import { verifyCaptcha } from "./useAuthApi";
 
+export { spendCaptchaPass } from "../captchaPass";
+
 /** Solves a third-party widget challenge; resolves with its response token. */
 export type CaptchaWidgetSolver = (
   challenge: CaptchaChallenge,
 ) => Promise<string>;
 
+/** Exchanges a solution at the issuer that asked for it, for the pass. */
+export type CaptchaVerifier = (
+  challengeId: string,
+  token: string,
+) => Promise<{ bypassToken: string }>;
+
 /** How a page lets a sign-in pass a CAPTCHA. */
 export interface CaptchaOptions {
+  /**
+   * The issuer that asks; the installation's own sign-in service by default.
+   * The pass goes out with the metadata of {@link spendCaptchaPass}, which a
+   * page with its own client adds to the call that completes the sign-in.
+   */
+  verify?: CaptchaVerifier;
   /** Shows a third-party widget; without one, only SID's proof of work is solved. */
   solveWidget?: CaptchaWidgetSolver;
   /** Abandons the work, for a page that is left. */
@@ -48,7 +62,10 @@ export async function passCaptcha(
   } else {
     throw new Error("This page cannot show the CAPTCHA the issuer asks for");
   }
-  const answer = await verifyCaptcha(challenge.challengeId, token);
+  const answer = await (options.verify ?? verifyCaptcha)(
+    challenge.challengeId,
+    token,
+  );
   holdCaptchaPass(answer.bypassToken);
 }
 

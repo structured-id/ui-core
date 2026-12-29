@@ -34,6 +34,7 @@ import {
   webAuthnAuthenticationFinish,
   webAuthnAuthenticationStart,
 } from "./useAuthApi";
+import { spendCaptchaPass } from "../captchaPass";
 import { usePasskeySignIn } from "./usePasskeySignIn";
 import {
   CaptchaChallenge,
@@ -266,6 +267,8 @@ describe("the passkey offer in the login field", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     served(assertion);
+    // No pass left by a test whose stubbed finish sent none.
+    spendCaptchaPass();
     passkeyAutofillAvailable.mockResolvedValue(true);
     waiting = [];
     // As the browser: a conditional request waits until the user picks a
@@ -481,6 +484,7 @@ describe("the passkey offer in the login field", () => {
     const issuer = {
       start: vi.fn().mockResolvedValue({ options: serverOptions }),
       finish: vi.fn().mockResolvedValue({ sessionId: SESSION, pending: null }),
+      verifyCaptcha: vi.fn(),
     };
     const onSuccess = vi.fn();
     const page = usePasskeySignIn({
@@ -502,5 +506,36 @@ describe("the passkey offer in the login field", () => {
     expect(page.error.value).toBe("Refused: not here");
     expect(webAuthnAuthenticationStart).not.toHaveBeenCalled();
     expect(webAuthnAuthenticationFinish).not.toHaveBeenCalled();
+  });
+
+  // What is tested: a CAPTCHA the page's issuer asks for is answered there,
+  // for the offer and the button, and the retry carries the pass it gave.
+  // Bug prevented: the solution sent to the installation's service, which
+  // never asked for it, so the sign-in could not complete.
+  it("answers the CAPTCHA at the issuer that asked for it", async () => {
+    const passes: Record<string, string>[] = [];
+    const issuer = {
+      start: vi.fn().mockResolvedValue({ options: serverOptions }),
+      finish: vi.fn(async () => {
+        const pass = spendCaptchaPass();
+        passes.push(pass);
+        if (!pass["captcha-pass"]) throw captchaRequired();
+        return { sessionId: SESSION, pending: null };
+      }),
+      verifyCaptcha: vi.fn().mockResolvedValue({ bypassToken: "pass-1" }),
+    };
+    const onSuccess = vi.fn();
+    const page = usePasskeySignIn({ onSuccess, issuer });
+    getPasskey.mockResolvedValue(assertion);
+    await page.offerPasskey();
+    await page.signInWithPasskey();
+    expect(issuer.verifyCaptcha.mock.calls.map(([id]) => id)).toEqual([
+      "aa:1:1:sig",
+      "aa:1:1:sig",
+    ]);
+    expect(verifyCaptcha).not.toHaveBeenCalled();
+    const retried = [{}, { "captcha-pass": "pass-1" }];
+    expect(passes).toEqual([...retried, ...retried]);
+    expect(onSuccess).toHaveBeenCalledTimes(2);
   });
 });
