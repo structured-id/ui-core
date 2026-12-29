@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.11.1...ui-profile-v0.12.0) (2026-12-29)
+
+
+### Features
+
+* **ui-admin:** declare the organization's own applications ([#309](https://github.com/structured-id/ui-core/issues/309)) ([77e34fb](https://github.com/structured-id/ui-core/commit/77e34fb044a71d2410aeb41e6345395b8ebfc388)), refs [#308](https://github.com/structured-id/ui-core/issues/308)
+
 ## [0.11.1](https://github.com/structured-id/ui-core/compare/ui-profile-v0.11.0...ui-profile-v0.11.1) (2026-12-26)
 
 
