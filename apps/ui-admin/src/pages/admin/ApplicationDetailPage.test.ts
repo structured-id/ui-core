@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   }),
   getApplication: vi.fn(),
   updateClientRole: vi.fn(),
+  updateApplication: vi.fn(),
 }));
 
 vi.mock("@structured-id/ui-core", () => ({
@@ -19,6 +20,7 @@ vi.mock("@structured-id/proto/sid/v1/projects/projects.client", () => ({
     listApplications = mocks.listApplications;
     getApplication = mocks.getApplication;
     updateClientRole = mocks.updateClientRole;
+    updateApplication = mocks.updateApplication;
   },
 }));
 
@@ -156,6 +158,70 @@ describe("ApplicationDetailPage", () => {
     });
     await flushPromises();
     expect(scope().attributes("data-on")).toBe("false");
+  });
+
+  describe("who operates the application", () => {
+    const id = "01a23f46-a678-74db-ae88-a2943bdba611";
+
+    async function mountWith(over: Record<string, unknown> = {}) {
+      const stored = {
+        id: ApplicationId.parse(id).toWire(),
+        name: "Notes",
+        operatedByOrganization: false,
+        ...over,
+      };
+      mocks.getApplication.mockResolvedValue({ response: stored });
+      mocks.updateApplication.mockImplementation(async ({ id: _, ...req }) => ({
+        response: { ...stored, ...req },
+      }));
+      const wrapper = await mountAt(`/admin/applications/${id}`);
+      await flushPromises();
+      return wrapper;
+    }
+
+    const toggle = (wrapper: Awaited<ReturnType<typeof mountAt>>) =>
+      wrapper
+        .findAllComponents(quasarStubs.QToggle)
+        .find((t) => t.attributes("data-test") === "operated")!;
+
+    const save = (wrapper: Awaited<ReturnType<typeof mountAt>>) =>
+      wrapper
+        .findAll("button")
+        .find((button) => button.text() === "Save Changes")!;
+
+    // What is tested: a declaration and its withdrawal are sent alone, and
+    // the page shows what the server stored.
+    // Bug prevented: saving one General field repeating the other's older
+    // value over a change made meanwhile, or a withdrawal (false) left out
+    // as if nothing changed.
+    it.each([
+      [false, true],
+      [true, false],
+    ])("saves a change from %s to %s alone", async (from, to) => {
+      const wrapper = await mountWith({ operatedByOrganization: from });
+      expect(toggle(wrapper).props("modelValue")).toBe(from);
+      await toggle(wrapper).vm.$emit("update:modelValue", to);
+      await save(wrapper).trigger("click");
+      await flushPromises();
+      expect(mocks.updateApplication).toHaveBeenCalledTimes(1);
+      const sent = mocks.updateApplication.mock.calls[0]![0];
+      expect(sent.operatedByOrganization).toBe(to);
+      expect(sent).not.toHaveProperty("name");
+      expect(toggle(wrapper).props("modelValue")).toBe(to);
+    });
+
+    // What is tested: a new name leaves the declaration out of the request.
+    it("saves a name without the declaration", async () => {
+      const wrapper = await mountWith({ operatedByOrganization: true });
+      await wrapper
+        .findAllComponents(quasarStubs.QInput)[0]!
+        .vm.$emit("update:modelValue", "Notebook");
+      await save(wrapper).trigger("click");
+      await flushPromises();
+      const sent = mocks.updateApplication.mock.calls[0]![0];
+      expect(sent.name).toBe("Notebook");
+      expect(sent).not.toHaveProperty("operatedByOrganization");
+    });
   });
 
   describe("back-channel logout retries", () => {
