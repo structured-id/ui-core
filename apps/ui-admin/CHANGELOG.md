@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/structured-id/ui-core/compare/ui-admin-v0.20.0...ui-admin-v0.20.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **profile:** continue a sign-in pending at the issuer ([#330](https://github.com/structured-id/ui-core/issues/330)) ([8ebe16d](https://github.com/structured-id/ui-core/commit/8ebe16d33249d25388e1e173a925180ae9601891)), refs [#329](https://github.com/structured-id/ui-core/issues/329)
+
 ## [0.20.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.19.0...ui-admin-v0.20.0) (2026-12-29)
 
 
