@@ -34,7 +34,7 @@
           label="Set up passkey"
           :loading="adding"
           data-test="passkey-prompt-add"
-          @click="addPasskey"
+          @click="addPasskey()"
         />
       </template>
     </q-banner>
@@ -71,7 +71,7 @@
             label="Set up passkey"
             :loading="adding"
             data-test="passkey-prompt-add"
-            @click="addPasskey"
+            @click="addPasskey()"
           />
         </q-card-actions>
       </q-card>

@@ -25,6 +25,7 @@ export {
   getPasskey,
   passkeyAutofillAvailable,
   type PasskeyFailure,
+  type PasskeyCreation,
   type PasskeyRequest,
 } from "./passkey";
 

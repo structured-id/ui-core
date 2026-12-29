@@ -138,8 +138,11 @@ describe("SecurityPage, adding a passkey", () => {
     await page.get('[data-test="add-passkey"]').trigger("click");
     await flushPromises();
 
-    expect(api.createPasskey).toHaveBeenCalledWith(OPTIONS);
-    expect(api.webAuthnRegistrationFinish).toHaveBeenCalledWith(CREATED);
+    expect(api.createPasskey).toHaveBeenCalledWith(OPTIONS, {});
+    expect(api.webAuthnRegistrationFinish).toHaveBeenCalledWith(
+      CREATED,
+      undefined,
+    );
     expect(api.notify).toHaveBeenCalledWith("positive", "Passkey added");
     expect(api.fetchCredentials).toHaveBeenCalledTimes(2);
     expect(page.find('[data-test="add-passkey-error"]').exists()).toBe(false);

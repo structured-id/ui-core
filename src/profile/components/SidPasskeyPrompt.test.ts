@@ -134,7 +134,11 @@ describe("SidPasskeyPrompt", () => {
     const w = await shown();
     await w.get(ADD).trigger("click");
     await flushPromises();
-    expect(api.finish).toHaveBeenCalledExactlyOnceWith(new Uint8Array([2]));
+    expect(api.createPasskey).toHaveBeenCalledWith(new Uint8Array([1]), {});
+    expect(api.finish).toHaveBeenCalledExactlyOnceWith(
+      new Uint8Array([2]),
+      undefined,
+    );
     expect(w.emitted("added")).toHaveLength(1);
     expect(w.find(PROMPT).exists()).toBe(false);
     expect(api.dismiss).not.toHaveBeenCalled();

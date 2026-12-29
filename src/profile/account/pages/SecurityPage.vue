@@ -25,7 +25,7 @@
             label="Add a passkey"
             :loading="addingPasskey"
             data-test="add-passkey"
-            @click="addPasskey"
+            @click="addPasskey()"
           />
           <div
             v-if="passkeyError"

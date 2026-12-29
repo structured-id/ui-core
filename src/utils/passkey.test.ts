@@ -61,6 +61,25 @@ describe("passkey creation", () => {
     expect(json(response)).toEqual(REGISTRATION);
   });
 
+  // The user's choice of authenticator joins what the server requires of it.
+  // Bug prevented: the choice replacing the selection, and the passkey made
+  // without user verification.
+  it("adds the chosen authenticator to the server's selection", async () => {
+    create.mockResolvedValue(new FakeCredential(REGISTRATION));
+    const publicKey = {
+      challenge: "Y2g",
+      authenticatorSelection: { userVerification: "required" },
+    };
+    await createPasskey(bytes({ publicKey }), { attachment: "cross-platform" });
+    expect(parseCreation).toHaveBeenCalledWith({
+      challenge: "Y2g",
+      authenticatorSelection: {
+        userVerification: "required",
+        authenticatorAttachment: "cross-platform",
+      },
+    });
+  });
+
   it("tells a cancellation and a known authenticator apart", async () => {
     const options = bytes({ publicKey: { challenge: "Y2g" } });
     create.mockRejectedValue(new DOMException("no", "NotAllowedError"));

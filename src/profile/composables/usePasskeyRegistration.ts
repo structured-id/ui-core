@@ -5,7 +5,12 @@
  */
 import { ref } from "vue";
 import { ProfileType } from "@structured-id/proto/sid/v1/identity/identity";
-import { PasskeyError, createPasskey, refusalMessage } from "../../index";
+import {
+  PasskeyError,
+  createPasskey,
+  refusalMessage,
+  type PasskeyCreation,
+} from "../../index";
 import {
   webAuthnRegistrationFinish,
   webAuthnRegistrationStart,
@@ -33,6 +38,12 @@ export async function passkeyRegistrationOffered(): Promise<boolean> {
   return offer.passkey && profile.profileType !== ProfileType.FEDERATED;
 }
 
+/** What the user chose for the passkey. */
+export interface PasskeyChoice extends PasskeyCreation {
+  /** Its name in the account's sign-in methods. */
+  label?: string;
+}
+
 /** What each way a ceremony ended without a passkey tells the user. */
 const FAILURE_TEXTS = {
   cancelled: "No passkey was added: the request was cancelled or timed out",
@@ -49,13 +60,17 @@ export function usePasskeyRegistration(onAdded: () => void | Promise<void>) {
   const adding = ref(false);
   const error = ref<string | null>(null);
 
-  async function addPasskey() {
+  /** Add a passkey, named `label` and created where `creation` says. */
+  async function addPasskey({ label, ...creation }: PasskeyChoice = {}) {
     if (adding.value) return;
     adding.value = true;
     error.value = null;
     try {
-      const started = await webAuthnRegistrationStart();
-      await webAuthnRegistrationFinish(await createPasskey(started.options));
+      const started = await webAuthnRegistrationStart(label);
+      await webAuthnRegistrationFinish(
+        await createPasskey(started.options, creation),
+        label,
+      );
       await onAdded();
     } catch (e) {
       if (!(e instanceof PasskeyError)) {
