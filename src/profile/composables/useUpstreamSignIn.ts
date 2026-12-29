@@ -20,6 +20,8 @@ import {
 } from "../upstream";
 import { signInEntryOf, type SignInEntry } from "../signInEntry";
 import { useLoginSuccess, type LoginSuccessOptions } from "./useLoginSuccess";
+import type { WithoutPasskeyOffer } from "./usePasskeySignIn";
+import { onPageRestored } from "../pageRestored";
 import { holdPendingSignIn, pendingSignIn } from "../pendingSignIn";
 
 export type { EnabledProviderInfo };
@@ -228,10 +230,19 @@ export interface UpstreamSignInOptions {
   browser?: UpstreamBrowser;
 }
 
+/** Options of the login page's providers. */
+export interface UpstreamLoginOptions extends UpstreamSignInOptions {
+  /**
+   * The page's `withoutPasskeyOffer` ({@link usePasskeySignIn}): a provider
+   * is started with no passkey offer waiting beside it.
+   */
+  withoutPasskeyOffer?: WithoutPasskeyOffer;
+}
+
 /** The login page's providers and their buttons. */
 export function useUpstreamSignIn(
   rd: () => string | null,
-  options: UpstreamSignInOptions = {},
+  options: UpstreamLoginOptions = {},
 ) {
   // Shallow: a typed id keeps its bytes in private fields, which a deep
   // reactive proxy cannot read.
@@ -264,20 +275,25 @@ export function useUpstreamSignIn(
   async function signInWith(provider: UpstreamProviderId) {
     loading.value = provider.toString();
     error.value = null;
-    try {
+    const start = () => {
       const request = rd();
-      await startUpstream(
+      return startUpstream(
         provider,
         request,
         api(),
         options.browser ?? pageBrowser(options.callbackPath),
         issuerHints(request),
       );
+    };
+    try {
+      await (options.withoutPasskeyOffer?.(start) ?? start());
     } catch (e) {
       error.value = e instanceof Error ? e.message : "Sign-in failed";
       loading.value = null;
     }
   }
+
+  onPageRestored(() => (loading.value = null));
 
   return { providers, loading, error, load, signInWith };
 }

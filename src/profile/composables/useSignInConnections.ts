@@ -13,6 +13,8 @@ import { ref } from "vue";
 import { EntryConnectionServiceClient } from "@structured-id/proto/sid/v1/federation/entry.client";
 import { getTransport } from "../../index";
 import { authorizationContinuation } from "./useLoginSuccess";
+import type { WithoutPasskeyOffer } from "./usePasskeySignIn";
+import { onPageRestored } from "../pageRestored";
 
 /** A connection as the sign-in page offers it. */
 export interface SignInConnection {
@@ -94,6 +96,11 @@ export interface SignInConnectionsOptions {
   api?: SignInConnectionsApi;
   /** Leave the app for an absolute URL; defaults to `window.location.assign`. */
   leaveTo?: (url: string) => void;
+  /**
+   * The page's `withoutPasskeyOffer` ({@link usePasskeySignIn}): the browser
+   * leaves with no passkey offer waiting beside it.
+   */
+  withoutPasskeyOffer?: WithoutPasskeyOffer;
 }
 
 /**
@@ -130,7 +137,7 @@ export function useSignInConnections(
    * installation refuses a connection disabled since, which ends this
    * attempt.
    */
-  function signInThrough(handle: string) {
+  async function signInThrough(handle: string) {
     const issuer = continuedIssuer(rd(), issuerOrigin);
     if (
       issuer === null ||
@@ -139,10 +146,13 @@ export function useSignInConnections(
       return;
     }
     leaving.value = handle;
-    (options.leaveTo ?? ((url: string) => window.location.assign(url)))(
-      entryStartUrl(issuer, handle),
-    );
+    const leaveTo =
+      options.leaveTo ?? ((url: string) => window.location.assign(url));
+    const leave = async () => leaveTo(entryStartUrl(issuer, handle));
+    await (options.withoutPasskeyOffer?.(leave) ?? leave());
   }
+
+  onPageRestored(() => (leaving.value = null));
 
   return { connections, leaving, load, signInThrough };
 }

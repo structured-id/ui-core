@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { effectScope } from "vue";
 import {
   continuedIssuer,
   entryStartUrl,
@@ -142,6 +143,35 @@ describe("useSignInConnections", () => {
       entryStartUrl(continuedIssuer(SCOPED, ORIGIN)!, SECOND.handle),
     );
     expect(page.leaving.value).toBe(SECOND.handle);
+  });
+
+  // What is tested: the waiting passkey offer ends before the browser leaves,
+  // and a page restored on Back (HTML Standard, pageshow's `persisted`)
+  // offers its connections again.
+  // Bug prevented: a passkey picked while the browser leaves signing the user
+  // in the other way, or every connection dead after coming back.
+  it("leaves without a passkey offer and is usable again on return", async () => {
+    const order: string[] = [];
+    const scope = effectScope();
+    const page = scope.run(() =>
+      useSignInConnections(() => SCOPED, ORIGIN, {
+        api: api([FIRST]),
+        leaveTo: () => order.push("left"),
+        withoutPasskeyOffer(signIn) {
+          order.push("withdrawn");
+          return signIn();
+        },
+      }),
+    )!;
+    await page.load();
+    await page.signInThrough(FIRST.handle);
+    expect(order).toEqual(["withdrawn", "left"]);
+
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    );
+    expect(page.leaving.value).toBeNull();
+    scope.stop();
   });
 
   // What is tested: only a listed connection is entered.

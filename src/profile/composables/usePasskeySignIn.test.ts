@@ -435,6 +435,21 @@ describe("the passkey offer in the login field", () => {
     expect(waiting[1]!.signal.aborted).toBe(false);
   });
 
+  // What is tested: a page left for another way of signing in and restored on
+  // Back takes a passkey again.
+  // Bug prevented: a passkey button that starts nothing after returning from
+  // an identity provider.
+  it("is available again on a page the user comes back to", async () => {
+    const page = await offered();
+    await page.withoutPasskeyOffer(async () => "leaving");
+    expect(page.otherWay.value).toBe(true);
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    );
+    expect(page.otherWay.value).toBe(false);
+    page.scope.stop();
+  });
+
   // What is tested: leaving the page stops the offer.
   // Bug prevented: a passkey picked on another page finishing this sign-in.
   it("ends with its page", async () => {

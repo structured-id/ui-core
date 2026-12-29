@@ -647,7 +647,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@quasar/app-vite@npm:^3.10.4":
+"@quasar/app-vite@npm:^3.11.0":
   version: 3.11.0
   resolution: "@quasar/app-vite@npm:3.11.0"
   dependencies:
@@ -998,7 +998,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@structured-id/ids@npm:^0.12.0, @structured-id/ids@npm:^0.12.1":
+"@structured-id/ids@npm:^0.12.1":
   version: 0.12.1
   resolution: "@structured-id/ids@npm:0.12.1"
   dependencies:
@@ -1035,31 +1035,31 @@ __metadata:
     "@protobuf-ts/grpcweb-transport": "npm:^2.11.1"
     "@protobuf-ts/runtime": "npm:^2.11.1"
     "@protobuf-ts/runtime-rpc": "npm:^2.11.1"
-    "@quasar/app-vite": "npm:^3.10.4"
+    "@quasar/app-vite": "npm:^3.11.0"
     "@quasar/extras": "npm:^2.1.0"
-    "@structured-id/ids": "npm:^0.12.0"
+    "@structured-id/ids": "npm:^0.12.1"
     "@structured-id/opaque": "npm:^2.2.2"
     "@structured-id/proto": "npm:^0.43.0"
     "@structured-id/ui-core": "workspace:^"
-    "@types/node": "npm:^26.6.6"
+    "@types/node": "npm:^26.6.12"
     "@typescript/native": "npm:typescript@^7.0.2"
-    "@vitejs/plugin-vue": "npm:^6.1.1"
-    "@vue/compiler-dom": "npm:^3.5.47"
+    "@vitejs/plugin-vue": "npm:^6.1.2"
+    "@vue/compiler-dom": "npm:^3.5.48"
     "@vue/devtools-api": "npm:^8.2.1"
     "@vue/test-utils": "npm:^2.6.0"
-    eslint: "npm:^10.16.0"
-    eslint-plugin-vue: "npm:^10.13.0"
-    jsdom: "npm:^31.0.1"
-    pinia: "npm:^4.1.0"
-    quasar: "npm:^2.36.0"
+    eslint: "npm:^10.17.0"
+    eslint-plugin-vue: "npm:^10.14.0"
+    jsdom: "npm:^31.3.0"
+    pinia: "npm:^4.1.1"
+    quasar: "npm:^2.37.0"
     typescript: "npm:@typescript/typescript6@^6.0.2"
-    typescript-eslint: "npm:^8.75.0"
-    vite: "npm:^8.4.2"
+    typescript-eslint: "npm:^8.78.0"
+    vite: "npm:^8.4.6"
     vitest: "npm:^5.1.2"
-    vue: "npm:^3.5.47"
+    vue: "npm:^3.5.48"
     vue-eslint-parser: "npm:^10.5.1"
-    vue-router: "npm:^5.6.1"
-    vue-tsc: "npm:^3.4.1"
+    vue-router: "npm:^5.7.7"
+    vue-tsc: "npm:^3.4.5"
   peerDependencies:
     "@structured-id/ui-core": "workspace:^"
     pinia: ^4.0.3
@@ -1077,28 +1077,28 @@ __metadata:
     "@protobuf-ts/grpcweb-transport": "npm:^2.11.1"
     "@protobuf-ts/runtime": "npm:^2.11.1"
     "@protobuf-ts/runtime-rpc": "npm:^2.11.1"
-    "@structured-id/ids": "npm:^0.12.0"
+    "@structured-id/ids": "npm:^0.12.1"
     "@structured-id/proto": "npm:^0.43.0"
     "@structured-world/structured-email-address-ts": "npm:^0.0.22"
     "@structured-world/structured-public-domains": "npm:0.0.x"
-    "@types/node": "npm:^26"
+    "@types/node": "npm:^26.6.12"
     "@typescript/native": "npm:typescript@^7.0.2"
-    "@vitejs/plugin-vue": "npm:^6.1.1"
-    "@vue/compiler-dom": "npm:^3.5.47"
+    "@vitejs/plugin-vue": "npm:^6.1.2"
+    "@vue/compiler-dom": "npm:^3.5.48"
     "@vue/devtools-api": "npm:^8.2.1"
     "@vue/test-utils": "npm:^2.6.0"
-    eslint: "npm:^10.16.0"
-    jsdom: "npm:^31.0.1"
+    eslint: "npm:^10.17.0"
+    jsdom: "npm:^31.3.0"
     libphonenumber-js: "npm:^1.13.18"
-    pinia: "npm:^4.1.0"
-    prettier: "npm:^3.10.2"
+    pinia: "npm:^4.1.1"
+    prettier: "npm:^3.10.3"
     typescript: "npm:@typescript/typescript6@^6.0.2"
-    typescript-eslint: "npm:^8.75.0"
-    vite: "npm:^8.4.2"
+    typescript-eslint: "npm:^8.78.0"
+    vite: "npm:^8.4.6"
     vitest: "npm:^5.1.2"
-    vue: "npm:^3.5.47"
-    vue-router: "npm:^5.6.1"
-    vue-tsc: "npm:^3.4.1"
+    vue: "npm:^3.5.48"
+    vue-router: "npm:^5.7.7"
+    vue-tsc: "npm:^3.4.5"
   peerDependencies:
     pinia: ^4.0.3
     quasar: ^2.17.0
@@ -1119,31 +1119,31 @@ __metadata:
     "@protobuf-ts/grpcweb-transport": "npm:^2.11.1"
     "@protobuf-ts/runtime": "npm:^2.11.1"
     "@protobuf-ts/runtime-rpc": "npm:^2.11.1"
-    "@quasar/app-vite": "npm:^3.10.4"
+    "@quasar/app-vite": "npm:^3.11.0"
     "@quasar/extras": "npm:^2.1.0"
-    "@structured-id/ids": "npm:^0.12.0"
+    "@structured-id/ids": "npm:^0.12.1"
     "@structured-id/opaque": "npm:^2.2.2"
     "@structured-id/proto": "npm:^0.43.0"
     "@structured-id/ui-core": "workspace:^"
-    "@types/node": "npm:^26.6.6"
+    "@types/node": "npm:^26.6.12"
     "@typescript/native": "npm:typescript@^7.0.2"
-    "@vitejs/plugin-vue": "npm:^6.1.1"
-    "@vue/compiler-dom": "npm:^3.5.47"
+    "@vitejs/plugin-vue": "npm:^6.1.2"
+    "@vue/compiler-dom": "npm:^3.5.48"
     "@vue/devtools-api": "npm:^8.2.1"
     "@vue/test-utils": "npm:^2.6.0"
-    eslint: "npm:^10.16.0"
-    eslint-plugin-vue: "npm:^10.13.0"
-    jsdom: "npm:^31.0.1"
-    pinia: "npm:^4.1.0"
-    quasar: "npm:^2.36.0"
+    eslint: "npm:^10.17.0"
+    eslint-plugin-vue: "npm:^10.14.0"
+    jsdom: "npm:^31.3.0"
+    pinia: "npm:^4.1.1"
+    quasar: "npm:^2.37.0"
     typescript: "npm:@typescript/typescript6@^6.0.2"
-    typescript-eslint: "npm:^8.75.0"
-    vite: "npm:^8.4.2"
+    typescript-eslint: "npm:^8.78.0"
+    vite: "npm:^8.4.6"
     vitest: "npm:^5.1.2"
-    vue: "npm:^3.5.47"
+    vue: "npm:^3.5.48"
     vue-eslint-parser: "npm:^10.5.1"
-    vue-router: "npm:^5.6.1"
-    vue-tsc: "npm:^3.4.1"
+    vue-router: "npm:^5.7.7"
+    vue-tsc: "npm:^3.4.5"
   languageName: unknown
   linkType: soft
 
@@ -1218,7 +1218,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/node@npm:^26, @types/node@npm:^26.6.6":
+"@types/node@npm:^26.6.12":
   version: 26.6.12
   resolution: "@types/node@npm:26.6.12"
   dependencies:
@@ -1227,105 +1227,109 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript-eslint/eslint-plugin@npm:8.77.0":
-  version: 8.77.0
-  resolution: "@typescript-eslint/eslint-plugin@npm:8.77.0"
+"@typescript-eslint/eslint-plugin@npm:8.78.0":
+  version: 8.78.0
+  resolution: "@typescript-eslint/eslint-plugin@npm:8.78.0"
   dependencies:
     "@eslint-community/regexpp": "npm:^4.12.2"
-    "@typescript-eslint/scope-manager": "npm:8.77.0"
-    "@typescript-eslint/type-utils": "npm:8.77.0"
-    "@typescript-eslint/utils": "npm:8.77.0"
-    "@typescript-eslint/visitor-keys": "npm:8.77.0"
+    "@typescript-eslint/scope-manager": "npm:8.78.0"
+    "@typescript-eslint/type-utils": "npm:8.78.0"
+    "@typescript-eslint/utils": "npm:8.78.0"
+    "@typescript-eslint/visitor-keys": "npm:8.78.0"
     ignore: "npm:^7.0.5"
     natural-compare: "npm:^1.4.0"
     ts-api-utils: "npm:^2.5.0"
   peerDependencies:
-    "@typescript-eslint/parser": ^8.77.0
+    "@typescript-eslint/parser": ^8.78.0
+    "@typescript/native": "*"
     eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
     typescript: ">=4.8.4 <6.1.0"
-  checksum: 10c0/b7faa311c186cea8edf05ba317fc35922122ecf5047fb81a7955caf965cb84451004c6da9f640d140ca5f4141ef9cf636285b585a6f74974ca4aa0ad40df9535
+  peerDependenciesMeta:
+    "@typescript/native":
+      optional: true
+  checksum: 10c0/7705317d6e3e1d34dd68238721e79a288ee8cce6849d98326a7131b263a121acd854afed93fd6b907d0cf91226c2ae0c8df13e1aa4ea347b79a60e8a1cdfae1a
   languageName: node
   linkType: hard
 
-"@typescript-eslint/parser@npm:8.77.0":
-  version: 8.77.0
-  resolution: "@typescript-eslint/parser@npm:8.77.0"
+"@typescript-eslint/parser@npm:8.78.0":
+  version: 8.78.0
+  resolution: "@typescript-eslint/parser@npm:8.78.0"
   dependencies:
-    "@typescript-eslint/scope-manager": "npm:8.77.0"
-    "@typescript-eslint/types": "npm:8.77.0"
-    "@typescript-eslint/typescript-estree": "npm:8.77.0"
-    "@typescript-eslint/visitor-keys": "npm:8.77.0"
+    "@typescript-eslint/scope-manager": "npm:8.78.0"
+    "@typescript-eslint/types": "npm:8.78.0"
+    "@typescript-eslint/typescript-estree": "npm:8.78.0"
+    "@typescript-eslint/visitor-keys": "npm:8.78.0"
     debug: "npm:^4.4.3"
   peerDependencies:
     eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
     typescript: ">=4.8.4 <6.1.0"
-  checksum: 10c0/d9128baea61d9900b990c4f165256dc2eafaa52b2bd57f301bdcc77587b4193b9adcdea77ce362b19809fdb20b8c08feb57eadfced1c9c12f3e3dd7f71e0631b
+  checksum: 10c0/eb3ce4ded343a5ef129d2793318181216c8653021138e677dd3db02277b0d39f415794f9739c0b10ab4ad9edf1550f654df58d8744b4ad73a6c5546aa2ade92b
   languageName: node
   linkType: hard
 
-"@typescript-eslint/project-service@npm:8.77.0":
-  version: 8.77.0
-  resolution: "@typescript-eslint/project-service@npm:8.77.0"
+"@typescript-eslint/project-service@npm:8.78.0":
+  version: 8.78.0
+  resolution: "@typescript-eslint/project-service@npm:8.78.0"
   dependencies:
-    "@typescript-eslint/tsconfig-utils": "npm:^8.77.0"
-    "@typescript-eslint/types": "npm:^8.77.0"
+    "@typescript-eslint/tsconfig-utils": "npm:^8.78.0"
+    "@typescript-eslint/types": "npm:^8.78.0"
     debug: "npm:^4.4.3"
   peerDependencies:
     typescript: ">=4.8.4 <6.1.0"
-  checksum: 10c0/972e98dea28ca3fdb4d69efeb37aea170ed4571da44609c5416a1c3268057c0e1024bbab9572ca4ed12c6009678fa34ae1dbed297760af7c1e799b86c8716eed
+  checksum: 10c0/ed0c7ad9d2446c30bdf722fe4ea79fa1553d3f30d17615e763e0c0073b726e2f4b4d8883cb3e6b19934280a5d6b59a174fbb76f3e2b38eeaaf1a6e6e906ae798
   languageName: node
   linkType: hard
 
-"@typescript-eslint/scope-manager@npm:8.77.0":
-  version: 8.77.0
-  resolution: "@typescript-eslint/scope-manager@npm:8.77.0"
+"@typescript-eslint/scope-manager@npm:8.78.0":
+  version: 8.78.0
+  resolution: "@typescript-eslint/scope-manager@npm:8.78.0"
   dependencies:
-    "@typescript-eslint/types": "npm:8.77.0"
-    "@typescript-eslint/visitor-keys": "npm:8.77.0"
-  checksum: 10c0/a9cd60e6e4ad26148cd695149266312b5d3fa24ee0a1c8922ba759d8dd928bae94cb82e2bec3d70b81979f5ada72d94c5a7b285d6a688631c3b6ed88024e3307
+    "@typescript-eslint/types": "npm:8.78.0"
+    "@typescript-eslint/visitor-keys": "npm:8.78.0"
+  checksum: 10c0/5883099d12002940c557a059cb69954e72eb5a0d0c25ff254adbfd4347030d57bf57dc2ee0ab10b952aa2a23b052633d38232923dea39e2ab1c2de23002d9220
   languageName: node
   linkType: hard
 
-"@typescript-eslint/tsconfig-utils@npm:8.77.0, @typescript-eslint/tsconfig-utils@npm:^8.77.0":
-  version: 8.77.0
-  resolution: "@typescript-eslint/tsconfig-utils@npm:8.77.0"
+"@typescript-eslint/tsconfig-utils@npm:8.78.0, @typescript-eslint/tsconfig-utils@npm:^8.78.0":
+  version: 8.78.0
+  resolution: "@typescript-eslint/tsconfig-utils@npm:8.78.0"
   peerDependencies:
     typescript: ">=4.8.4 <6.1.0"
-  checksum: 10c0/10fcc7136285b0de61e9a939d7c79440c4de05e64212a90f18f3c158262c80b96b0b23a9aa5757fc70a321b84a576905a8eef54dab7dbec04d7be000cc20633c
+  checksum: 10c0/5e7d9423650b82f2a9551ee8580a660f726c2b769bc13c83bed3b77c14479dde72d997e867d96da92e381e9062bb52feab6c564196c1e43271cecce140829004
   languageName: node
   linkType: hard
 
-"@typescript-eslint/type-utils@npm:8.77.0":
-  version: 8.77.0
-  resolution: "@typescript-eslint/type-utils@npm:8.77.0"
+"@typescript-eslint/type-utils@npm:8.78.0":
+  version: 8.78.0
+  resolution: "@typescript-eslint/type-utils@npm:8.78.0"
   dependencies:
-    "@typescript-eslint/types": "npm:8.77.0"
-    "@typescript-eslint/typescript-estree": "npm:8.77.0"
-    "@typescript-eslint/utils": "npm:8.77.0"
+    "@typescript-eslint/types": "npm:8.78.0"
+    "@typescript-eslint/typescript-estree": "npm:8.78.0"
+    "@typescript-eslint/utils": "npm:8.78.0"
     debug: "npm:^4.4.3"
     ts-api-utils: "npm:^2.5.0"
   peerDependencies:
     eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
     typescript: ">=4.8.4 <6.1.0"
-  checksum: 10c0/661862d0b4e574286c4aa4a86e420a4d1e2ce5846bd289236e51e1bc6f563583dd43fe212eacb8002e9b10038964e8bb0f2af9d3123c08618aba6b3946afddb7
+  checksum: 10c0/c3c16206a578da3922b7846a4d5ff81cac4b1781a1f8c36ccbe2665c84951a8c71dc76f567f47d0071226c87a61f689815a73e70f6f7681956f82cc23e914535
   languageName: node
   linkType: hard
 
-"@typescript-eslint/types@npm:8.77.0, @typescript-eslint/types@npm:^8.77.0":
-  version: 8.77.0
-  resolution: "@typescript-eslint/types@npm:8.77.0"
-  checksum: 10c0/244c9484cb4e25ac11a3ec1f049614798846b214920298bca5407452eb184bc476252a47f8b3bb3bcdb359158c43425cc18c0199e1b6cc3a0021522037266dd2
+"@typescript-eslint/types@npm:8.78.0, @typescript-eslint/types@npm:^8.78.0":
+  version: 8.78.0
+  resolution: "@typescript-eslint/types@npm:8.78.0"
+  checksum: 10c0/d694cc9577818026609b062d8fde73f8097b19d9bec9b980cf251fe18e5d3d28aba7713d923e214e1f4604ef848c6645d13270dbb9c323f659019b4479991bf1
   languageName: node
   linkType: hard
 
-"@typescript-eslint/typescript-estree@npm:8.77.0":
-  version: 8.77.0
-  resolution: "@typescript-eslint/typescript-estree@npm:8.77.0"
+"@typescript-eslint/typescript-estree@npm:8.78.0":
+  version: 8.78.0
+  resolution: "@typescript-eslint/typescript-estree@npm:8.78.0"
   dependencies:
-    "@typescript-eslint/project-service": "npm:8.77.0"
-    "@typescript-eslint/tsconfig-utils": "npm:8.77.0"
-    "@typescript-eslint/types": "npm:8.77.0"
-    "@typescript-eslint/visitor-keys": "npm:8.77.0"
+    "@typescript-eslint/project-service": "npm:8.78.0"
+    "@typescript-eslint/tsconfig-utils": "npm:8.78.0"
+    "@typescript-eslint/types": "npm:8.78.0"
+    "@typescript-eslint/visitor-keys": "npm:8.78.0"
     debug: "npm:^4.4.3"
     minimatch: "npm:^11.0.1"
     semver: "npm:^7.7.3"
@@ -1333,39 +1337,43 @@ __metadata:
     ts-api-utils: "npm:^2.5.0"
   peerDependencies:
     "@typescript/native": "*"
-    tsrs: ">=7.1.0-beta.tsrs2"
+    tsrs: ">=7.1.0 <7.2.0"
     typescript: ">=4.8.4 <6.1.0"
   peerDependenciesMeta:
     "@typescript/native":
       optional: true
     tsrs:
       optional: true
-  checksum: 10c0/977d7ee8d369b1d20b34c57e4de59be386d2977a6871b2176efbe9f7424206600813ed4e3c4495b9fb5f2cb52001c0bdd7a02a25ab9708b353aa281be73021e9
+  checksum: 10c0/96ef0884e1719722094f3f7493f8cd612cec6169ce08b39a6e9e9f37ba9ba65c29d223bdade59b12eb1aaa8c28725348f005297ccb02f8039fb61f6680b8a472
   languageName: node
   linkType: hard
 
-"@typescript-eslint/utils@npm:8.77.0":
-  version: 8.77.0
-  resolution: "@typescript-eslint/utils@npm:8.77.0"
+"@typescript-eslint/utils@npm:8.78.0":
+  version: 8.78.0
+  resolution: "@typescript-eslint/utils@npm:8.78.0"
   dependencies:
     "@eslint-community/eslint-utils": "npm:^4.9.1"
-    "@typescript-eslint/scope-manager": "npm:8.77.0"
-    "@typescript-eslint/types": "npm:8.77.0"
-    "@typescript-eslint/typescript-estree": "npm:8.77.0"
+    "@typescript-eslint/scope-manager": "npm:8.78.0"
+    "@typescript-eslint/types": "npm:8.78.0"
+    "@typescript-eslint/typescript-estree": "npm:8.78.0"
   peerDependencies:
+    "@typescript/native": "*"
     eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
     typescript: ">=4.8.4 <6.1.0"
-  checksum: 10c0/0198f84497b268d764880ac3a645a09553e31fbdf6b2a8a28d554d346710400c8bdc84982ee1ae3b400fd8f080c824387c359269094cccc1a65c310eec19623e
+  peerDependenciesMeta:
+    "@typescript/native":
+      optional: true
+  checksum: 10c0/85235d0b230b9b1372659b727a38d65c0cc04e0bbfb7700801b2ddcb73a2f0cbad5c91fc8bd0fc36d75864ebf72ab0013e2ce3060de78d8c1d13749cb627388a
   languageName: node
   linkType: hard
 
-"@typescript-eslint/visitor-keys@npm:8.77.0":
-  version: 8.77.0
-  resolution: "@typescript-eslint/visitor-keys@npm:8.77.0"
+"@typescript-eslint/visitor-keys@npm:8.78.0":
+  version: 8.78.0
+  resolution: "@typescript-eslint/visitor-keys@npm:8.78.0"
   dependencies:
-    "@typescript-eslint/types": "npm:8.77.0"
+    "@typescript-eslint/types": "npm:8.78.0"
     eslint-visitor-keys: "npm:^5.0.0"
-  checksum: 10c0/33281e1d62c6961e58883bd4b88a895d3daa7f16dd001a1dd918cb99f280437ff6bd8a6b92519e8a18c4418539aad157a4d1fb63ab9f15712ef42b956de302d7
+  checksum: 10c0/ec1069d64b6ed2193c51c77f02d9d5d8d6e59b01b42c8b2223327ce90abc16044bcb2cd3537c8620ee02c58e15849a4f95086b3ffeda21f9b4196f0f502e9b79
   languageName: node
   linkType: hard
 
@@ -1600,7 +1608,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vitejs/plugin-vue@npm:^6.1.1, @vitejs/plugin-vue@npm:^6.1.2":
+"@vitejs/plugin-vue@npm:^6.1.2":
   version: 6.1.2
   resolution: "@vitejs/plugin-vue@npm:6.1.2"
   dependencies:
@@ -1639,21 +1647,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@volar/language-core@npm:2.4.35":
-  version: 2.4.35
-  resolution: "@volar/language-core@npm:2.4.35"
+"@volar/language-core@npm:2.5.0-alpha.3":
+  version: 2.5.0-alpha.3
+  resolution: "@volar/language-core@npm:2.5.0-alpha.3"
   dependencies:
-    "@volar/source-map": "npm:2.4.35"
-  checksum: 10c0/c88614ff86e56469211d66c58b1bc04c3af2faf40f793547fdeb49a33d610284698e8761c9f51b22cc8e262fdfde72d0bf7565ea0ff84efce0d52c3bfb7aa9a8
+    "@volar/source-map": "npm:2.5.0-alpha.3"
+  checksum: 10c0/5775b8422deb4558b56ddc9270d0eaf4734a92c3822af180ed0eb4baac0495d7aae2f61ec79fd1589c92143365e45e5522c2d28a2bb0f8cd1bc947e4386fa67d
   languageName: node
   linkType: hard
 
-"@volar/language-service@npm:2.4.35":
-  version: 2.4.35
-  resolution: "@volar/language-service@npm:2.4.35"
+"@volar/language-service@npm:2.5.0-alpha.3":
+  version: 2.5.0-alpha.3
+  resolution: "@volar/language-service@npm:2.5.0-alpha.3"
   dependencies:
-    "@volar/language-core": "npm:2.4.35"
-    vscode-languageserver-protocol: "npm:^3.17.5"
+    "@volar/language-core": "npm:2.5.0-alpha.3"
+    vscode-languageserver-protocol: "npm:~3.17.5"
     vscode-languageserver-textdocument: "npm:^1.0.11"
     vscode-uri: "npm:^3.0.8"
   peerDependencies:
@@ -1661,23 +1669,23 @@ __metadata:
   peerDependenciesMeta:
     typescript:
       optional: true
-  checksum: 10c0/195acff13aba237d942faca572730b3567ed662f3141ffd58d7381e328e5e36db342676cfbb2113e8541d99341c58c3b705a056f81d8b5e9280e88c4a1957dd1
+  checksum: 10c0/e53b4192f4c4329bf2e45f423e87b79742f6b2c16f24690abcb4c2311ffddb541c3a8d271a885049393ba49d40c2fe569d6324b086562236c50e40eebec35969
   languageName: node
   linkType: hard
 
-"@volar/source-map@npm:2.4.35":
-  version: 2.4.35
-  resolution: "@volar/source-map@npm:2.4.35"
-  checksum: 10c0/090c10447a4da3b97d9679c17ea2f84bce80b94939765a6769682a06abf70cac84c9f51508769b2602d6fd42e02d152f3643a08bd75fe2f0750d748d81b47fdf
+"@volar/source-map@npm:2.5.0-alpha.3":
+  version: 2.5.0-alpha.3
+  resolution: "@volar/source-map@npm:2.5.0-alpha.3"
+  checksum: 10c0/543cbe88476939a2b211e9148d5cb2230a21a74c16658ddf84d5da55b91e1c6d029cadb92aac32f1430c1f11b19852cc71c5f25adb573cea7d3fd466bdb4919e
   languageName: node
   linkType: hard
 
-"@volar/typescript@npm:2.4.35":
-  version: 2.4.35
-  resolution: "@volar/typescript@npm:2.4.35"
+"@volar/typescript@npm:2.5.0-alpha.3":
+  version: 2.5.0-alpha.3
+  resolution: "@volar/typescript@npm:2.5.0-alpha.3"
   dependencies:
-    "@volar/language-core": "npm:2.4.35"
-    "@volar/language-service": "npm:2.4.35"
+    "@volar/language-core": "npm:2.5.0-alpha.3"
+    "@volar/language-service": "npm:2.5.0-alpha.3"
     path-browserify: "npm:^1.0.1"
     vscode-uri: "npm:^3.0.8"
   peerDependencies:
@@ -1685,7 +1693,7 @@ __metadata:
   peerDependenciesMeta:
     typescript:
       optional: true
-  checksum: 10c0/6339ce57adb7abac93fdc3fdfb340f50c412c6677c9d4d4b59b4bdcbf318aa78c26c7ca34f8753d2d6e58eda2d334662b01a4939ccc1c13e490967d62aa5fb6e
+  checksum: 10c0/0d4bab3f2d378f92aabf67c3b41eeffd36cbce51b472b6e26a5007412e30635e21a2b03f56f92081aca2231d54b94af1fe5c8d94b2388eef968f5cb6f2938827
   languageName: node
   linkType: hard
 
@@ -1702,7 +1710,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vue/compiler-dom@npm:3.5.48, @vue/compiler-dom@npm:^3.5.0, @vue/compiler-dom@npm:^3.5.47":
+"@vue/compiler-dom@npm:3.5.48, @vue/compiler-dom@npm:^3.5.0, @vue/compiler-dom@npm:^3.5.48":
   version: 3.5.48
   resolution: "@vue/compiler-dom@npm:3.5.48"
   dependencies:
@@ -1767,11 +1775,11 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vue/language-core@npm:3.4.4":
-  version: 3.4.4
-  resolution: "@vue/language-core@npm:3.4.4"
+"@vue/language-core@npm:3.4.5":
+  version: 3.4.5
+  resolution: "@vue/language-core@npm:3.4.5"
   dependencies:
-    "@volar/language-core": "npm:2.4.35"
+    "@volar/language-core": "npm:2.5.0-alpha.3"
     "@vue/compiler-dom": "npm:^3.5.0"
     "@vue/shared": "npm:^3.5.0"
     alien-signals: "npm:^3.2.1"
@@ -1779,7 +1787,7 @@ __metadata:
     muggle-string: "npm:^0.4.1"
     path-browserify: "npm:^1.0.1"
     picomatch: "npm:^4.0.4"
-  checksum: 10c0/760268fadf2e4ffcb8d69924761ff76a1394543a088afd530bc6c5f86825245c9a505bef5d29940568ecb275e343b4cec033bb481673738cc828bd0b442f103c
+  checksum: 10c0/4944f6f8b3d51694be6b0be1d625ce62c25c0e9cafc9a714496a18d56ca62d0fdeb04c025b5eba7c43090376fba9b3084f43df470a6f855f35e731e1d16a7c47
   languageName: node
   linkType: hard
 
@@ -2320,7 +2328,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eslint-plugin-vue@npm:^10.13.0":
+"eslint-plugin-vue@npm:^10.14.0":
   version: 10.14.0
   resolution: "eslint-plugin-vue@npm:10.14.0"
   dependencies:
@@ -2368,7 +2376,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eslint@npm:^10.16.0":
+"eslint@npm:^10.17.0":
   version: 10.17.0
   resolution: "eslint@npm:10.17.0"
   dependencies:
@@ -2932,7 +2940,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jsdom@npm:^31.0.1":
+"jsdom@npm:^31.3.0":
   version: 31.3.0
   resolution: "jsdom@npm:31.3.0"
   dependencies:
@@ -3517,7 +3525,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"pinia@npm:^4.1.0":
+"pinia@npm:^4.1.1":
   version: 4.1.1
   resolution: "pinia@npm:4.1.1"
   dependencies:
@@ -3594,7 +3602,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"prettier@npm:^3.10.2":
+"prettier@npm:^3.10.3":
   version: 3.10.3
   resolution: "prettier@npm:3.10.3"
   bin:
@@ -3649,7 +3657,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"quasar@npm:^2.36.0":
+"quasar@npm:^2.37.0":
   version: 2.37.0
   resolution: "quasar@npm:2.37.0"
   checksum: 10c0/3fe033984828fb94f4242fc83f0e8d56260f6b28f25dfe256a7c277921d8229847bfbaafe8ad731b902be693568e074aeeb606a9fa1f818cbfd8d32977da42ae
@@ -4380,18 +4388,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"typescript-eslint@npm:^8.75.0":
-  version: 8.77.0
-  resolution: "typescript-eslint@npm:8.77.0"
+"typescript-eslint@npm:^8.78.0":
+  version: 8.78.0
+  resolution: "typescript-eslint@npm:8.78.0"
   dependencies:
-    "@typescript-eslint/eslint-plugin": "npm:8.77.0"
-    "@typescript-eslint/parser": "npm:8.77.0"
-    "@typescript-eslint/typescript-estree": "npm:8.77.0"
-    "@typescript-eslint/utils": "npm:8.77.0"
+    "@typescript-eslint/eslint-plugin": "npm:8.78.0"
+    "@typescript-eslint/parser": "npm:8.78.0"
+    "@typescript-eslint/typescript-estree": "npm:8.78.0"
+    "@typescript-eslint/utils": "npm:8.78.0"
   peerDependencies:
     eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
     typescript: ">=4.8.4 <6.1.0"
-  checksum: 10c0/d00cf72a95aa4e46136393dd576cce2c673473fef470833f9544ad705938b1211f73832ef53ca2047d6d22dcd973f2fbf6bc1829cbbf7e453d7e42d620cacfd9
+  checksum: 10c0/ff38d0cfae5f2c8fe634d405db3e3aa5e9300a3f5b960251530721cec800dd156db1df84e9c2ee722642ca63d38c0d94d7efe744c83d1bcc2bc8cf0f90470907
   languageName: node
   linkType: hard
 
@@ -4512,7 +4520,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vite@npm:^8.4.2, vite@npm:~8.4.4":
+"vite@npm:^8.4.6, vite@npm:~8.4.4":
   version: 8.4.6
   resolution: "vite@npm:8.4.6"
   dependencies:
@@ -4633,20 +4641,20 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vscode-jsonrpc@npm:10.0.2":
-  version: 10.0.2
-  resolution: "vscode-jsonrpc@npm:10.0.2"
-  checksum: 10c0/de7dd49c8915ff99171eace13ded720189504e4a9aecbf5a085d0752db7feb7c342aa1a002e18222fda2122c39d02c79c09dc6c7f37c5d0c9ef3d3284790aac6
+"vscode-jsonrpc@npm:8.2.0":
+  version: 8.2.0
+  resolution: "vscode-jsonrpc@npm:8.2.0"
+  checksum: 10c0/0789c227057a844f5ead55c84679206227a639b9fb76e881185053abc4e9848aa487245966cc2393fcb342c4541241b015a1a2559fddd20ac1e68945c95344e6
   languageName: node
   linkType: hard
 
-"vscode-languageserver-protocol@npm:^3.17.5":
-  version: 3.18.7
-  resolution: "vscode-languageserver-protocol@npm:3.18.7"
+"vscode-languageserver-protocol@npm:~3.17.5":
+  version: 3.17.5
+  resolution: "vscode-languageserver-protocol@npm:3.17.5"
   dependencies:
-    vscode-jsonrpc: "npm:10.0.2"
-    vscode-languageserver-types: "npm:3.18.6"
-  checksum: 10c0/49d857e7a10700a7a8fc5f44db16a19d8701f825db49832b750fab4b202603b9e9b2366b5345a5112541d1c88288cd04cad294a42ef36ed553c0c2c5b08f211a
+    vscode-jsonrpc: "npm:8.2.0"
+    vscode-languageserver-types: "npm:3.17.5"
+  checksum: 10c0/5f38fd80da9868d706eaa4a025f4aff9c3faad34646bcde1426f915cbd8d7e8b6c3755ce3fef6eebd256ba3145426af1085305f8a76e34276d2e95aaf339a90b
   languageName: node
   linkType: hard
 
@@ -4657,10 +4665,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vscode-languageserver-types@npm:3.18.6":
-  version: 3.18.6
-  resolution: "vscode-languageserver-types@npm:3.18.6"
-  checksum: 10c0/854854dc0bdeaedb640a18ec8d022058f5b70108c6a6a109c8295632c7bbd31d411f758c49141480d7bd8427e05ab25b0d194f00597d1fac55932d38ed605721
+"vscode-languageserver-types@npm:3.17.5":
+  version: 3.17.5
+  resolution: "vscode-languageserver-types@npm:3.17.5"
+  checksum: 10c0/1e1260de79a2cc8de3e46f2e0182cdc94a7eddab487db5a3bd4ee716f67728e685852707d72c059721ce500447be9a46764a04f0611e94e4321ffa088eef36f8
   languageName: node
   linkType: hard
 
@@ -4694,7 +4702,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vue-router@npm:^5.6.1":
+"vue-router@npm:^5.7.7":
   version: 5.7.7
   resolution: "vue-router@npm:5.7.7"
   dependencies:
@@ -4724,21 +4732,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vue-tsc@npm:^3.4.1":
-  version: 3.4.4
-  resolution: "vue-tsc@npm:3.4.4"
+"vue-tsc@npm:^3.4.5":
+  version: 3.4.5
+  resolution: "vue-tsc@npm:3.4.5"
   dependencies:
-    "@volar/typescript": "npm:2.4.35"
-    "@vue/language-core": "npm:3.4.4"
+    "@volar/typescript": "npm:2.5.0-alpha.3"
+    "@vue/language-core": "npm:3.4.5"
   peerDependencies:
     typescript: ">=5.0.0"
   bin:
     vue-tsc: ./bin/vue-tsc.js
-  checksum: 10c0/4b110c3ce783f02419370c57bbfccfe69843699b34ac86b150e09a80d6acab9dce9a7ef3be8521ea90ad359a8b8168428983e453ca932687e83915d587984985
+  checksum: 10c0/d03cc15ce7e533eca63e8722c566e67e048106aaf56845fc42e0811225703d567ca6c972b7250460ca0b8b46d526bbdea641491b3a9189af282089888399d381
   languageName: node
   linkType: hard
 
-"vue@npm:^3.5.47":
+"vue@npm:^3.5.48":
   version: 3.5.48
   resolution: "vue@npm:3.5.48"
   dependencies:

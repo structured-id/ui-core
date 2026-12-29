@@ -8,6 +8,7 @@ export { default as SidMfaChallenge } from "./SidMfaChallenge.vue";
 export type { MfaMethod } from "./SidMfaChallenge.vue";
 
 // Shared page components
+export { default as SidPasskeyPrompt } from "./SidPasskeyPrompt.vue";
 export { default as SessionList } from "./SessionList.vue";
 export { default as ProfileEditor } from "./ProfileEditor.vue";
 export { default as ConsentManager } from "./ConsentManager.vue";

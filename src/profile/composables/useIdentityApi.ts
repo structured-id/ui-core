@@ -8,7 +8,7 @@
  * Self-service listings name no Profile: the server resolves the caller's
  * own from its session, so the page never needs its own ProfileId.
  */
-import type { RpcTransport } from "@protobuf-ts/runtime-rpc";
+import type { RpcMetadata, RpcTransport } from "@protobuf-ts/runtime-rpc";
 import {
   CredentialId,
   DeviceId,
@@ -19,13 +19,15 @@ import {
   optional,
   required,
 } from "@structured-id/ids";
-import { getAccountTransport } from "../../index";
+import { getAccountTransport, rpcRefusal } from "../../index";
+import { ErrorReason } from "@structured-id/proto/sid/v1/common/errors";
 import { IdentityServiceClient } from "@structured-id/proto/sid/v1/identity/identity.client";
 import {
   type Profile as WireProfile,
   type Session as WireSession,
   type Credential as WireCredential,
   type Principal as WirePrincipal,
+  type PasskeyPromptState,
   ProfileStatus,
   PrincipalType,
   CredentialType,
@@ -212,6 +214,47 @@ export async function removePrincipal(id: PrincipalId): Promise<void> {
     { principalId: id.toWire() },
     { meta: authMeta() },
   );
+}
+
+// ── Passkey prompt ──
+
+/** Whether and how the installation prompts the caller for a passkey. */
+export async function fetchPasskeyPromptState(): Promise<PasskeyPromptState> {
+  const { response } = await client().getPasskeyPromptState(
+    {},
+    { meta: authMeta() },
+  );
+  if (!response.state) throw new TypeError("the answer carries no state");
+  return response.state;
+}
+
+/** The waits before an unanswered dismissal is sent again. */
+const DISMISSAL_RETRY_MS = [1_000, 4_000];
+
+/**
+ * Record that the caller put the passkey prompt off. A dismissal without a
+ * definite answer is sent again as the same command, by the key and period
+ * it was first sent with, so it counts once however often it arrives.
+ */
+export async function dismissPasskeyPrompt(): Promise<void> {
+  let meta: RpcMetadata = authMeta();
+  for (let sent = 0; ; sent++) {
+    const call = client().recordPasskeyPromptDismissal({}, { meta });
+    try {
+      await call;
+      return;
+    } catch (e) {
+      const wait = DISMISSAL_RETRY_MS[sent];
+      const refusal = rpcRefusal(e);
+      const unanswered =
+        !refusal?.reason ||
+        refusal.reasonCode === ErrorReason.OPERATION_IN_PROGRESS ||
+        refusal.reasonCode === ErrorReason.OPERATION_OUTCOME_UNKNOWN;
+      if (!unanswered || wait === undefined) throw e;
+      meta = call.requestHeaders;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
 }
 
 // Re-export enums and Timestamp for convenience

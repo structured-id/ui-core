@@ -11,7 +11,7 @@
       color="primary"
       class="full-width"
       :loading="leaving === connection.handle"
-      :disable="leaving !== null"
+      :disable="disable || leaving !== null"
       data-test="sign-in-connection"
       @click="$emit('choose', connection.handle)"
     />
@@ -30,6 +30,8 @@ defineProps<{
   connections: SignInConnection[];
   /** The handle of the connection the browser is leaving through. */
   leaving: string | null;
+  /** Another way of signing in is under way. */
+  disable?: boolean;
 }>();
 
 defineEmits<{ choose: [handle: string] }>();
