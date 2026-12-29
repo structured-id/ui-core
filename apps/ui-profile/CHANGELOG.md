@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/structured-id/ui-core/compare/ui-profile-v0.13.0...ui-profile-v0.13.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **profile:** continue a sign-in pending at the issuer ([#330](https://github.com/structured-id/ui-core/issues/330)) ([8ebe16d](https://github.com/structured-id/ui-core/commit/8ebe16d33249d25388e1e173a925180ae9601891)), refs [#329](https://github.com/structured-id/ui-core/issues/329)
+
 ## [0.13.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.12.0...ui-profile-v0.13.0) (2026-12-29)
 
 
