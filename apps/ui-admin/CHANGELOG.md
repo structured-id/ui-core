@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.19.0...ui-admin-v0.20.0) (2026-12-29)
+
+
+### Features
+
+* **profile:** prompt for a passkey on the account pages ([#320](https://github.com/structured-id/ui-core/issues/320)) ([9c5586c](https://github.com/structured-id/ui-core/commit/9c5586c4adfe4324b53213b90585c4a53d4b0663)), refs [#319](https://github.com/structured-id/ui-core/issues/319)
+
 ## [0.19.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.18.0...ui-admin-v0.19.0) (2026-12-29)
 
 
