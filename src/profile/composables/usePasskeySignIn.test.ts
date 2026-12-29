@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
+import { effectScope } from "vue";
 import { RpcError } from "@protobuf-ts/runtime-rpc";
 import { base64encode } from "@protobuf-ts/runtime";
 import { SessionId } from "@structured-id/ids";
@@ -16,10 +18,14 @@ vi.mock("./useAuthApi", () => ({
 }));
 
 // The browser's ceremony is stubbed; the refusals and their texts stay real.
-const getPasskey = vi.hoisted(() => vi.fn());
+const { getPasskey, passkeyAutofillAvailable } = vi.hoisted(() => ({
+  getPasskey: vi.fn(),
+  passkeyAutofillAvailable: vi.fn(),
+}));
 vi.mock("../../index", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getPasskey,
+  passkeyAutofillAvailable,
 }));
 
 import { PasskeyError, REFUSAL_TEXTS } from "../../index";
@@ -126,10 +132,10 @@ describe("usePasskeySignIn", () => {
     expect(vi.mocked(webAuthnAuthenticationFinish).mock.calls[0]).toEqual([
       assertion,
     ]);
-    expect(onSuccess).toHaveBeenCalledWith({
-      sessionId: SESSION,
-      pending: null,
-    });
+    expect(onSuccess).toHaveBeenCalledWith(
+      { sessionId: SESSION, pending: null },
+      null,
+    );
     expect(loading.value).toBe(false);
     expect(error.value).toBeNull();
   });
@@ -212,9 +218,10 @@ describe("usePasskeySignIn", () => {
     expect(error.value).toBeNull();
   });
 
-  // What is tested: a cancelled prompt is reported and nothing is finished.
-  // Bug prevented: a cancelled prompt reported as a sign-in.
-  it("reports a cancelled prompt without signing in", async () => {
+  // What is tested: a cancelled prompt ends quietly and nothing is finished.
+  // Bug prevented: the user's own choice shown to them as an error, or
+  // reported as a sign-in.
+  it("ends a cancelled prompt without an error or a sign-in", async () => {
     vi.mocked(webAuthnAuthenticationStart).mockResolvedValue({
       options: serverOptions,
     } as never);
@@ -226,7 +233,7 @@ describe("usePasskeySignIn", () => {
 
     expect(onSuccess).not.toHaveBeenCalled();
     expect(webAuthnAuthenticationFinish).not.toHaveBeenCalled();
-    expect(error.value).toBe("Request was cancelled or timed out");
+    expect(error.value).toBeNull();
   });
 
   // What is tested: a refusal is shown by its reason.
@@ -243,5 +250,204 @@ describe("usePasskeySignIn", () => {
 
     expect(error.value).toBe(REFUSAL_TEXTS[ErrorReason.DEPENDENCY_UNAVAILABLE]);
     expect(error.value).not.toContain("10.0.0.7");
+  });
+});
+
+describe("the passkey offer in the login field", () => {
+  const assertion = encode({ id: "cred", clientExtensionResults: {} });
+
+  /** The conditional requests the browser holds, as the page made them. */
+  let waiting: {
+    pick: (assertion: Uint8Array) => void;
+    refuse: (e: unknown) => void;
+    signal: AbortSignal;
+  }[];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    served(assertion);
+    passkeyAutofillAvailable.mockResolvedValue(true);
+    waiting = [];
+    // As the browser: a conditional request waits until the user picks a
+    // passkey or the page stops it; a prompt answers at once.
+    getPasskey.mockImplementation(
+      (_options: Uint8Array, request?: { signal: AbortSignal }) =>
+        request
+          ? new Promise((resolve, reject) => {
+              const { signal } = request;
+              const stopped = () =>
+                reject(new PasskeyError("aborted", "stopped"));
+              if (signal.aborted) stopped();
+              signal.addEventListener("abort", stopped);
+              waiting.push({ pick: resolve, refuse: reject, signal });
+            })
+          : Promise.resolve(assertion),
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A page's passkey sign-in with its offer made. */
+  async function offered() {
+    const onSuccess = vi.fn();
+    const scope = effectScope();
+    const page = scope.run(() => usePasskeySignIn({ onSuccess }))!;
+    void page.offerPasskey();
+    await flushPromises();
+    return { ...page, onSuccess, scope };
+  }
+
+  // What is tested: the offer asks for a discoverable passkey in the
+  // autofill, shows nothing meanwhile, and a picked passkey signs in.
+  // Bug prevented: a page that opens a prompt by itself, or keeps its button
+  // spinning while nobody picked anything.
+  it("signs in with a passkey picked from the autofill", async () => {
+    const page = await offered();
+    expect(vi.mocked(webAuthnAuthenticationStart).mock.calls).toEqual([[]]);
+    expect(getPasskey).toHaveBeenCalledExactlyOnceWith(serverOptions, {
+      conditional: true,
+      signal: expect.any(AbortSignal),
+    });
+    expect(page.loading.value).toBe(false);
+
+    waiting[0]!.pick(assertion);
+    await flushPromises();
+    expect(webAuthnAuthenticationFinish).toHaveBeenCalledExactlyOnceWith(
+      assertion,
+    );
+    expect(page.onSuccess).toHaveBeenCalledExactlyOnceWith(
+      { sessionId: SESSION, pending: null },
+      null,
+    );
+  });
+
+  // What is tested: a browser without autofill gets no challenge and no
+  // error, and focusing the field again asks nothing.
+  // Bug prevented: a challenge started on every focus of a browser that can
+  // never use it.
+  it("offers nothing where the browser has no autofill", async () => {
+    passkeyAutofillAvailable.mockResolvedValue(false);
+    const page = await offered();
+    await page.offerPasskey();
+    expect(passkeyAutofillAvailable).toHaveBeenCalledOnce();
+    expect(webAuthnAuthenticationStart).not.toHaveBeenCalled();
+    expect(page.error.value).toBeNull();
+  });
+
+  // What is tested: an offer that could not start, or that the user
+  // dismissed, says nothing, asks nothing again by itself, and can be made
+  // anew.
+  // Bug prevented: an error on a page the user only opened, or a loop of
+  // prompts after a cancellation.
+  it("stays quiet when it cannot be made or is dismissed", async () => {
+    vi.mocked(webAuthnAuthenticationStart).mockRejectedValueOnce(
+      refused("DEPENDENCY_UNAVAILABLE"),
+    );
+    const page = await offered();
+    expect(page.error.value).toBeNull();
+    expect(getPasskey).not.toHaveBeenCalled();
+
+    void page.offerPasskey();
+    await flushPromises();
+    waiting[0]!.refuse(new PasskeyError("cancelled", "cancelled"));
+    await flushPromises();
+    expect(page.error.value).toBeNull();
+    expect(webAuthnAuthenticationStart).toHaveBeenCalledTimes(2);
+    expect(webAuthnAuthenticationFinish).not.toHaveBeenCalled();
+  });
+
+  // What is tested: a refusal of the picked passkey is shown by its reason.
+  // Bug prevented: a passkey the issuer refused that seems to do nothing.
+  it("shows why the issuer refused the picked passkey", async () => {
+    vi.mocked(webAuthnAuthenticationFinish).mockRejectedValue(
+      refused("AUTHENTICATION_FAILED"),
+    );
+    const page = await offered();
+    waiting[0]!.pick(assertion);
+    await flushPromises();
+    expect(page.error.value).toBe(
+      REFUSAL_TEXTS[ErrorReason.AUTHENTICATION_FAILED],
+    );
+    expect(page.onSuccess).not.toHaveBeenCalled();
+  });
+
+  // What is tested: the button and another way of signing in each stop the
+  // waiting offer first, also when its passkey is picked at that moment.
+  // Bug prevented: an offer not bound to the typed login finishing instead
+  // of, or after, the sign-in the user chose.
+  it("ends before any other sign-in", async () => {
+    const page = await offered();
+    await page.signInWithPasskey("alice");
+    expect(waiting[0]!.signal.aborted).toBe(true);
+    expect(page.onSuccess).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      "alice",
+    );
+
+    const other = await offered();
+    waiting[1]!.pick(assertion);
+    vi.mocked(webAuthnAuthenticationFinish).mockClear();
+    expect(await other.withoutPasskeyOffer(async () => "in")).toBe("in");
+    await flushPromises();
+    expect(waiting[1]!.signal.aborted).toBe(true);
+    expect(webAuthnAuthenticationFinish).not.toHaveBeenCalled();
+    // Signed in: the field's focus offers nothing any more.
+    await other.offerPasskey();
+    expect(waiting).toHaveLength(2);
+  });
+
+  // What is tested: a sign-in that failed gives the offer back.
+  // Bug prevented: a mistyped password leaving the page without its passkeys.
+  it("is made again after another sign-in failed", async () => {
+    const page = await offered();
+    await expect(
+      page.withoutPasskeyOffer(() => Promise.reject(new Error("wrong"))),
+    ).rejects.toThrow("wrong");
+    await flushPromises();
+    expect(waiting).toHaveLength(2);
+    expect(waiting[1]!.signal.aborted).toBe(false);
+  });
+
+  // What is tested: leaving the page stops the offer.
+  // Bug prevented: a passkey picked on another page finishing this sign-in.
+  it("ends with its page", async () => {
+    const page = await offered();
+    page.scope.stop();
+    expect(waiting[0]!.signal.aborted).toBe(true);
+  });
+
+  // What is tested: focusing the field keeps a usable offer and replaces one
+  // whose challenge is about to expire.
+  // Bug prevented: a challenge per focus, or an autofill that is refused
+  // once the page stood open for five minutes.
+  it("is renewed on focus only when its challenge is about to expire", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const page = await offered();
+    void page.offerPasskey();
+    await flushPromises();
+    expect(waiting).toHaveLength(1);
+
+    vi.setSystemTime(Date.now() + 4 * 60 * 1000);
+    void page.offerPasskey();
+    await flushPromises();
+    expect(waiting.map((w) => w.signal.aborted)).toEqual([true, false]);
+  });
+
+  // What is tested: a passkey picked in a field that stayed focused past the
+  // challenge's life signs in on a new challenge.
+  // Bug prevented: the user's correct passkey refused as expired.
+  it("asks again when its challenge expired before the pick", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const page = await offered();
+    vi.setSystemTime(Date.now() + 5 * 60 * 1000);
+    waiting[0]!.pick(encode({ id: "expired" }));
+    await flushPromises();
+    expect(webAuthnAuthenticationStart).toHaveBeenCalledTimes(2);
+    expect(webAuthnAuthenticationFinish).toHaveBeenCalledExactlyOnceWith(
+      assertion,
+    );
+    expect(page.onSuccess).toHaveBeenCalledOnce();
   });
 });

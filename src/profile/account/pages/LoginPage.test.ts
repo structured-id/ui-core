@@ -21,8 +21,16 @@ const page = vi.hoisted(() => ({
   loadOffer: vi.fn(),
   // The passkey sign-in the page starts, and what it continues with.
   signInWithPasskey: vi.fn(),
-  onPasskeySuccess: undefined as undefined | ((r: unknown) => unknown),
+  onPasskeySuccess: undefined as
+    undefined | ((r: unknown, login: string | null) => unknown),
   onLoginSuccess: vi.fn(),
+  offerPasskey: vi.fn(),
+  withoutPasskeyOffer: vi.fn(),
+  // The logins the page suggests, and where it keeps them.
+  remembered: [] as { login: string }[],
+  authority: undefined as unknown,
+  used: vi.fn(),
+  forget: vi.fn(),
   // What the issuer answers about the page's request.
   request: "confirmed" as string,
   context: null as null | {
@@ -51,7 +59,9 @@ vi.mock("../../index", () => ({
       "registerUrl",
       "passwordSignIn",
       "subtitle",
+      "rememberedLogins",
     ],
+    emits: ["success", "forget-login", "identifier-focus"],
     // The slot gets the login typed, as the real form gives it.
     template:
       "<form><slot name='below-form' identifier='alice' /><slot name='footer' /></form>",
@@ -65,15 +75,27 @@ vi.mock("../../index", () => ({
   useLoginSuccess: () => ({ onLoginSuccess: page.onLoginSuccess }),
   useCaptchaWidget: () => ({ captchaBox: ref(null), captcha: page.captcha }),
   usePasskeySignIn: (options: {
-    onSuccess: (r: unknown) => unknown;
+    onSuccess: (r: unknown, login: string | null) => unknown;
     captcha?: unknown;
   }) => {
     page.onPasskeySuccess = options.onSuccess;
     page.passkeyCaptcha = options.captcha;
     return {
       signInWithPasskey: page.signInWithPasskey,
+      offerPasskey: page.offerPasskey,
+      withoutPasskeyOffer: page.withoutPasskeyOffer.mockImplementation(
+        (signIn: () => unknown) => signIn(),
+      ),
       loading: ref(false),
       error: ref<string | null>(null),
+    };
+  },
+  useRememberedLogins: (authority: string) => {
+    page.authority = authority;
+    return {
+      logins: ref(page.remembered),
+      used: page.used,
+      forget: page.forget,
     };
   },
   useSignInConnections: (rd: () => unknown, origin: string) => {
@@ -125,6 +147,8 @@ vi.mock("../config", () => ({
   }),
 }));
 
+vi.mock("../surfaces", () => ({ accountSitePrefix: () => "/i/aaaa" }));
+
 const RD = "https://sid.example.com/oauth2/authorize?client_id=a";
 vi.mock("vue-router", () => ({
   useRoute: () => ({ query: { rd: RD } }),
@@ -174,6 +198,7 @@ beforeEach(() => {
   page.request = "confirmed";
   page.context = { ...CONFIRMED };
   page.contextRd.length = 0;
+  page.remembered = [];
 });
 
 describe("the request the sign-in page completes", () => {
@@ -368,7 +393,7 @@ describe("what the sign-in page offers", () => {
     expect(page.signInWithPasskey).toHaveBeenCalledExactlyOnceWith("alice");
 
     const signedIn = { sessionId: "s", pending: null };
-    await page.onPasskeySuccess!(signedIn);
+    await page.onPasskeySuccess!(signedIn, "alice");
     expect(page.onLoginSuccess).toHaveBeenCalledExactlyOnceWith(signedIn);
   });
 
@@ -378,6 +403,94 @@ describe("what the sign-in page offers", () => {
     page.answers = [{ ...OPEN, passkey: false }];
     const w = await shown();
     expect(w.find('[data-test="passkey"]').exists()).toBe(false);
+  });
+});
+
+describe("the passkeys the page offers by itself", () => {
+  // What is tested: the page offers the browser's passkeys once its form is
+  // there, without a click, and again when the login field is entered.
+  // Bug prevented: a holder of a passkey who must find a button first.
+  it("offers them as soon as the form is ready", async () => {
+    const w = await shown();
+    expect(page.offerPasskey).toHaveBeenCalledOnce();
+    w.findComponent({ name: "SidLoginForm" }).vm.$emit("identifier-focus");
+    expect(page.offerPasskey).toHaveBeenCalledTimes(2);
+  });
+
+  // What is tested: nothing is offered without the method, without the
+  // local branch, or to a live session that continues with its step-up.
+  // Bug prevented: a challenge started for a sign-in the issuer refuses.
+  it("offers none where the page signs nobody in with one", async () => {
+    page.answers = [{ ...OPEN, passkey: false }];
+    const w = await shown();
+    w.findComponent({ name: "SidLoginForm" }).vm.$emit("identifier-focus");
+    page.answers = [OPEN];
+    page.context = { ...CONFIRMED, local: false };
+    await shown();
+    page.answers = [OPEN];
+    page.context = { ...CONFIRMED, stepUp: { allowedMethods: [1] } };
+    await shown();
+    expect(page.offerPasskey).not.toHaveBeenCalled();
+  });
+});
+
+describe("the logins used on the sign-in page", () => {
+  const signedIn = { sessionId: "s", pending: null };
+
+  function loginFn(w: Awaited<ReturnType<typeof shown>>) {
+    return w.findComponent({ name: "SidLoginForm" }).props("loginFn") as (
+      i: string,
+      p: string,
+    ) => Promise<unknown>;
+  }
+
+  // What is tested: the page suggests and forgets the logins of its own
+  // installation, by its path on a shared origin.
+  // Bug prevented: one installation's logins on another's page.
+  it("suggests and forgets those of its installation", async () => {
+    page.remembered = [{ login: "alice" }];
+    const w = await shown();
+    const form = w.findComponent({ name: "SidLoginForm" });
+    expect(page.authority).toBe("/i/aaaa");
+    expect(form.props("rememberedLogins")).toEqual([{ login: "alice" }]);
+    form.vm.$emit("forget-login", "alice");
+    expect(page.forget).toHaveBeenCalledExactlyOnceWith("alice");
+  });
+
+  // What is tested: a password sign-in ends the passkey offer and records
+  // its login only when it succeeded.
+  // Bug prevented: a mistyped or refused login suggested next time.
+  it("records a password sign-in only once it succeeded", async () => {
+    const w = await shown();
+    page.login.mockRejectedValueOnce(new Error("refused"));
+    await expect(loginFn(w)("alcie", "pw")).rejects.toThrow("refused");
+    expect(page.used).not.toHaveBeenCalled();
+
+    page.login.mockResolvedValueOnce(signedIn);
+    expect(await loginFn(w)("alice", "pw")).toBe(signedIn);
+    expect(page.withoutPasskeyOffer).toHaveBeenCalledTimes(2);
+    expect(page.used).toHaveBeenCalledExactlyOnceWith(
+      "alice",
+      "password",
+      signedIn,
+    );
+  });
+
+  // What is tested: a passkey for a typed login records it; one that named
+  // its account itself records nothing.
+  // Bug prevented: an empty suggestion, or a question for a login the user
+  // did not need.
+  it("records a passkey sign-in by the login it was for", async () => {
+    await shown();
+    await page.onPasskeySuccess!(signedIn, null);
+    expect(page.used).not.toHaveBeenCalled();
+    await page.onPasskeySuccess!(signedIn, "alice");
+    expect(page.used).toHaveBeenCalledExactlyOnceWith(
+      "alice",
+      "passkey",
+      signedIn,
+    );
+    expect(page.onLoginSuccess).toHaveBeenCalledTimes(2);
   });
 });
 

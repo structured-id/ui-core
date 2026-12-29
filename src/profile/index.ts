@@ -19,6 +19,9 @@ export * from "./signInEntry";
 // A browser sign-in owing its second factor
 export * from "./pendingSignIn";
 
+// The logins used in this browser, for the sign-in page to suggest
+export * from "./rememberedLogins";
+
 // The step-up the issuer offered the sign-in page's live session
 export * from "./signInStepUp";
 

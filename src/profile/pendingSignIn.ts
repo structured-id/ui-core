@@ -11,6 +11,11 @@
  * that copy: a complete sign-in never needs it.
  */
 import { StepUpMethod } from "@structured-id/proto/sid/v1/authn/auth";
+import {
+  rememberLogin,
+  rememberedLogin,
+  type UsedLogin,
+} from "./rememberedLogins";
 
 /** What a first-factor answer states about the sign-in it delivered. */
 export interface FirstFactorAnswer {
@@ -29,6 +34,8 @@ export interface PendingSignIn {
 
 interface Kept extends PendingSignIn {
   csrf: string;
+  /** The login it was started with, remembered once it completes. */
+  login?: UsedLogin;
 }
 
 const KEY = "sid.pending-sign-in";
@@ -54,6 +61,15 @@ function methods(value: unknown): StepUpMethod[] | null {
     : null;
 }
 
+/** The used login `value` holds, if it is one. */
+function usedLogin(value: unknown): UsedLogin | undefined {
+  const login = rememberedLogin(value);
+  const authority = (value as { authority?: unknown } | undefined)?.authority;
+  return login && typeof authority === "string"
+    ? { ...login, authority }
+    : undefined;
+}
+
 /** The tab's copy, none when it is absent, unreadable or not this module's. */
 function stored(): Kept | null {
   try {
@@ -65,7 +81,13 @@ function stored(): Kept | null {
     if (typeof kept.csrf !== "string" || !secondFactors || !enrollableFactors) {
       return null;
     }
-    return { csrf: kept.csrf, secondFactors, enrollableFactors };
+    const login = usedLogin(kept.login);
+    return {
+      csrf: kept.csrf,
+      secondFactors,
+      enrollableFactors,
+      ...(login ? { login } : {}),
+    };
   } catch {
     return null;
   }
@@ -127,7 +149,7 @@ export function holdRemainingStep(remaining: PendingSignIn): void {
   const kept = current();
   if (!kept) return;
   keep({
-    csrf: kept.csrf,
+    ...kept,
     secondFactors: [...remaining.secondFactors],
     enrollableFactors: [...remaining.enrollableFactors],
   });
@@ -150,7 +172,24 @@ export function pendingSignInMeta(): Record<string, string> {
   return kept ? { [CSRF_HEADER]: kept.csrf } : {};
 }
 
-/** End the pending sign-in: its completion delivered the session, or it ended. */
+/**
+ * Keep the login the pending sign-in was started with, to remember it in
+ * this browser once the sign-in completes. Nothing to keep it with when no
+ * sign-in is pending.
+ */
+export function holdPendingLogin(login: UsedLogin): void {
+  const kept = current();
+  if (kept) keep({ ...kept, login });
+}
+
+/** The pending sign-in completed: its session was delivered. */
+export function completePendingSignIn(): void {
+  const login = current()?.login;
+  keep(null);
+  if (login) rememberLogin(login);
+}
+
+/** End the pending sign-in without completing it. */
 export function endPendingSignIn(): void {
   keep(null);
 }

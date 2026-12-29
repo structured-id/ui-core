@@ -25,7 +25,13 @@ const quasarStubs = {
   "q-input": defineComponent({
     name: "QInputStub",
     props: ["modelValue", "type", "label", "disable", "rules", "lazyRules"],
-    emits: ["update:modelValue"],
+    emits: ["update:modelValue", "focus"],
+    // As QInput: focusing it focuses its control and reports the focus.
+    methods: {
+      focus() {
+        this.$emit("focus");
+      },
+    },
     template:
       '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
   }),
@@ -216,6 +222,65 @@ describe("SidLoginForm", () => {
         disabled,
       );
     }
+  });
+
+  describe("with remembered logins", () => {
+    const item = {
+      emits: ["click"],
+      template: "<div @click=\"$emit('click')\"><slot /></div>",
+    };
+    const stubs = {
+      ...quasarStubs,
+      "q-list": { template: "<div><slot /></div>" },
+      "q-item": item,
+      "q-item-section": { template: "<div><slot /></div>" },
+      "q-item-label": { template: "<div><slot /></div>" },
+      "q-tooltip": true,
+      "q-btn": { template: '<button type="button"><slot /></button>' },
+    };
+
+    function mountWith(rememberedLogins: { login: string }[]) {
+      return mount(SidLoginForm, {
+        props: { loginFn, rememberedLogins },
+        global: { stubs },
+      });
+    }
+
+    function typed(w: ReturnType<typeof mountWith>) {
+      return (w.find("input").element as HTMLInputElement).value;
+    }
+
+    // What is tested: no history shows the ordinary form, one login is
+    // filled in, several wait for a choice.
+    // Bug prevented: an empty list on a new browser, or a login chosen for
+    // a user who shares the browser with others.
+    it("fills in a single one and lists several", async () => {
+      const none = mountWith([]);
+      expect(none.find('[data-test="remembered-logins"]').exists()).toBe(false);
+      expect(typed(none)).toBe("");
+
+      expect(typed(mountWith([{ login: "alice" }]))).toBe("alice");
+
+      const two = mountWith([{ login: "alice" }, { login: "bob" }]);
+      expect(typed(two)).toBe("");
+      await two.findAll('[data-test="remembered-login"]')[1]!.trigger("click");
+      expect(typed(two)).toBe("bob");
+      // Another login is always possible: the field is emptied and entered.
+      expect(two.emitted("identifier-focus")).toBeUndefined();
+      await two.find('[data-test="another-login"]').trigger("click");
+      expect(typed(two)).toBe("");
+      expect(two.emitted("identifier-focus")).toHaveLength(1);
+    });
+
+    // What is tested: forgetting reports the login, empties the field that
+    // held it, and does not choose it.
+    // Bug prevented: the forgotten login still sitting in the form.
+    it("forgets one without choosing it", async () => {
+      const w = mountWith([{ login: "alice" }]);
+      await w.find('[data-test="forget-login"]').trigger("click");
+      expect(w.emitted("forget-login")).toEqual([["alice"]]);
+      expect(typed(w)).toBe("");
+    });
   });
 
   // Regression: the password turned red on the first keystroke and its empty
