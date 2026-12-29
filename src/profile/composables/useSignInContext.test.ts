@@ -8,6 +8,11 @@ import { base64encode } from "@protobuf-ts/runtime";
 import { useSignInContext } from "./useSignInContext";
 import type { SignInContextAnswer } from "./useAuthApi";
 import { endSignInStepUp, signInStepUp } from "../signInStepUp";
+import {
+  endPendingSignIn,
+  pendingSignIn,
+  pendingSignInMeta,
+} from "../pendingSignIn";
 
 const RD =
   "https://sid.example.com/oauth2/authorize?client_id=c&request_uri=urn%3Aietf%3Aparams%3Aoauth%3Arequest_uri%3Ar";
@@ -40,6 +45,7 @@ function refusal(reason: string): RpcError {
 
 beforeEach(() => {
   endSignInStepUp();
+  endPendingSignIn();
   sessionStorage.clear();
 });
 
@@ -105,5 +111,32 @@ describe("reading the request a sign-in page completes", () => {
     expect(signInStepUp()).toEqual({ allowedMethods: [StepUpMethod.TOTP] });
     await load();
     expect(signInStepUp()).toEqual({ allowedMethods: [StepUpMethod.TOTP] });
+  });
+
+  // What is tested: a sign-in pending at the issuer for the request is held
+  // as this tab's pending sign-in with its CSRF token, also when all it owes
+  // is a registration, and a later answer without one keeps it.
+  // Bug prevented: the required registration dropped because it is no method
+  // to step up with, or a pending sign-in taken for a live session's step-up.
+  it("holds the sign-in pending for the request", async () => {
+    const pending = {
+      secondFactors: [],
+      enrollableFactors: [StepUpMethod.WEBAUTHN],
+      browserCsrf: "csrf-2",
+    };
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce({ ...CONFIRMED, pending })
+      .mockResolvedValueOnce(CONFIRMED);
+    const { load } = useSignInContext(() => RD, read);
+    for (let answer = 0; answer < 2; answer++) {
+      await load();
+      expect(pendingSignIn()).toEqual({
+        secondFactors: [],
+        enrollableFactors: [StepUpMethod.WEBAUTHN],
+      });
+      expect(pendingSignInMeta()).toEqual({ "x-csrf-token": "csrf-2" });
+      expect(signInStepUp()).toBeNull();
+    }
   });
 });

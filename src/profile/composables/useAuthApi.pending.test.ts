@@ -9,6 +9,7 @@ import {
   StepUpMethod,
   finishSignInPasskeyRegistration,
   opaqueLoginFinish,
+  readSignInContext,
   startTotpEnrollment,
   verifyRecoveryCode,
   verifyTotp,
@@ -94,6 +95,52 @@ beforeEach(() => {
   for (const surface of Object.values(rpc)) {
     for (const fn of Object.values(surface)) fn.mockReset();
   }
+});
+
+describe("the context of the request a page completes", () => {
+  // What is tested: a live session's step-up and a sign-in pending for the
+  // request are answered apart, the pending one with the registration it owes.
+  // Bug prevented: the pending sign-in taken for a step-up, which has no
+  // place for a registration and leaves for the application after a factor.
+  it("tells a pending sign-in from a step-up", async () => {
+    const context = {
+      issuer: "https://sid.example.com",
+      clientName: "Notes",
+      admittedBranches: [],
+    };
+    const offer = {
+      allowedMethods: [StepUpMethod.WEBAUTHN, StepUpMethod.TOTP],
+      enrollableFactors: [],
+      browserCsrf: "csrf-1",
+    };
+    call("signIn", "getSignInContext")
+      .mockResolvedValueOnce({ response: { ...context, stepUp: offer } })
+      .mockResolvedValueOnce({
+        response: {
+          ...context,
+          pendingSignIn: {
+            allowedMethods: [],
+            enrollableFactors: [StepUpMethod.WEBAUTHN],
+            browserCsrf: "csrf-2",
+          },
+        },
+      });
+
+    const live = await readSignInContext("rd");
+    expect(live.stepUp).toEqual({
+      allowedMethods: offer.allowedMethods,
+      browserCsrf: "csrf-1",
+    });
+    expect(live.pending).toBeUndefined();
+
+    const returned = await readSignInContext("rd");
+    expect(returned.stepUp).toBeUndefined();
+    expect(returned.pending).toEqual({
+      secondFactors: [],
+      enrollableFactors: [StepUpMethod.WEBAUTHN],
+      browserCsrf: "csrf-2",
+    });
+  });
 });
 
 describe("a browser sign-in owing its second factor", () => {

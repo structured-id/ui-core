@@ -112,6 +112,7 @@ import { computed, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { STEP_UP_PATH, withContinuation } from "../continuation";
 import {
+  SECOND_FACTOR_PATH,
   SidLoginForm,
   SidSignInPending,
   useCaptchaWidget,
@@ -200,11 +201,20 @@ const connections = computed(() =>
     : registered.value,
 );
 
-/** Read the request; a step-up it offers continues on its own page. */
+/**
+ * The page the browser's sign-in at the issuer goes on with: the step-up of
+ * its live session, or the step a sign-in pending for this request owes.
+ */
+const nextPage = computed(() => {
+  if (context.value?.stepUp) return STEP_UP_PATH;
+  return context.value?.pending ? SECOND_FACTOR_PATH : null;
+});
+
+/** Read the request; a sign-in already begun continues on its own page. */
 async function loadContext() {
   await readContext();
-  if (request.value === "confirmed" && context.value?.stepUp) {
-    await router.replace(withContinuation(STEP_UP_PATH, route.query));
+  if (request.value === "confirmed" && nextPage.value) {
+    await router.replace(withContinuation(nextPage.value, route.query));
   }
 }
 
@@ -234,7 +244,7 @@ const {
 
 /** The sign-in form is shown and the installation offers passkeys in it. */
 const passkeyServed = computed(
-  () => localAdmitted.value && !context.value?.stepUp && !!offer.value?.passkey,
+  () => localAdmitted.value && !nextPage.value && !!offer.value?.passkey,
 );
 
 /** Offer the browser's passkeys in the login field. */

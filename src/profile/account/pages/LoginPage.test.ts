@@ -48,6 +48,7 @@ const page = vi.hoisted(() => ({
     local: boolean;
     federation: boolean;
     stepUp?: unknown;
+    pending?: unknown;
   },
   readContext: vi.fn(),
   contextRd: [] as unknown[],
@@ -61,6 +62,7 @@ const page = vi.hoisted(() => ({
 const CONFIRMED = { clientName: "Notes", local: true, federation: true };
 
 vi.mock("../../index", () => ({
+  SECOND_FACTOR_PATH: "/account/login/mfa",
   SidLoginForm: {
     name: "SidLoginForm",
     props: [
@@ -172,6 +174,8 @@ vi.mock("vue-router", () => ({
   useRouter: () => ({ replace: page.replace }),
 }));
 
+import { StepUpMethod } from "@structured-id/proto/sid/v1/authn/auth";
+
 import LoginPage from "./LoginPage.vue";
 
 const stubs = {
@@ -276,6 +280,25 @@ describe("the request the sign-in page completes", () => {
     expect(page.replace).toHaveBeenCalledExactlyOnceWith(
       `/account/login/step-up?rd=${encodeURIComponent(RD)}`,
     );
+  });
+
+  // What is tested: a sign-in pending at the issuer for the request goes on
+  // to the page that completes it, with the same request.
+  // Bug prevented: a user returned from their issuer shown the sign-in form
+  // again, or sent to step up a session they do not have yet.
+  it("goes on with a sign-in pending for the same request", async () => {
+    page.context = {
+      ...CONFIRMED,
+      pending: {
+        secondFactors: [],
+        enrollableFactors: [StepUpMethod.WEBAUTHN],
+      },
+    };
+    await shown();
+    expect(page.replace).toHaveBeenCalledExactlyOnceWith(
+      `/account/login/mfa?rd=${encodeURIComponent(RD)}`,
+    );
+    expect(page.offerPasskey).not.toHaveBeenCalled();
   });
 
   // What is tested: without the local branch the page offers only the

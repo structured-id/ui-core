@@ -21,6 +21,15 @@ export function passkeyStepFailure(e: unknown, fallback: string): string {
   if (e instanceof PasskeyError && e.failure === "cancelled") {
     return "The passkey request was cancelled or timed out";
   }
+  return factorStepFailure(e, fallback);
+}
+
+/**
+ * The message for a failed step of any factor: `fallback` is for a refusal,
+ * never for a call that got no answer, which may have been accepted and is
+ * repeated as it was.
+ */
+export function factorStepFailure(e: unknown, fallback: string): string {
   return refusalMessage(
     e,
     commandOutcomeUnknown(e)

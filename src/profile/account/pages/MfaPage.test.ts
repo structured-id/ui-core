@@ -17,6 +17,9 @@ const api = vi.hoisted(() => ({
   createPasskey: vi.fn(),
   getPasskey: vi.fn(),
   onLoginSuccess: vi.fn(),
+  // What the page leaves the challenge in.
+  setError: vi.fn(),
+  reset: vi.fn(),
 }));
 
 /** A refusal as the RPC layer reads it. */
@@ -25,6 +28,16 @@ class Refused extends Error {
     super("refused");
   }
 }
+
+/** A browser's passkey failure, as the shared ceremony tells it. */
+const PasskeyError = vi.hoisted(
+  () =>
+    class PasskeyError extends Error {
+      constructor(readonly failure: string) {
+        super(failure);
+      }
+    },
+);
 
 // StepUpMethod: TOTP 1, WEBAUTHN 2, RECOVERY_CODE 3.
 // The passkey step is the real one, over the installation's calls.
@@ -37,14 +50,16 @@ vi.mock("../../composables/useAuthApi", () => ({
 
 vi.mock("../../index", async () => ({
   ...(await vi.importActual<object>("../../composables/useSignInPasskeyStep")),
+  ...(await vi.importActual<object>("../../composables/usePasskeyStepUp")),
   SidMfaChallenge: {
     name: "SidMfaChallenge",
     props: ["methods", "title", "subtitle"],
-    emits: ["submit-totp", "submit-recovery"],
+    emits: ["select-method", "submit-totp", "submit-recovery"],
     methods: {
       setLoading: () => {},
-      setError: () => {},
+      setError: (message: string | null) => api.setError(message),
       setSuccess: () => {},
+      reset: () => api.reset(),
     },
     template: "<div />",
   },
@@ -57,7 +72,7 @@ vi.mock("../../index", async () => ({
 }));
 
 vi.mock("../../../index", () => ({
-  PasskeyError: class PasskeyError extends Error {},
+  PasskeyError,
   commandOutcomeUnknown: (e: unknown) => !(e instanceof Refused),
   base32: () => "SECRET",
   createPasskey: api.createPasskey,
@@ -71,6 +86,7 @@ vi.mock("../../../index", () => ({
 const RD = "https://sid.example.com/admin/users";
 vi.mock("vue-router", () => ({ useRoute: () => ({ query: { rd: RD } }) }));
 
+import { StepUpMethod } from "@structured-id/proto/sid/v1/authn/auth";
 import { ErrorReason } from "@structured-id/proto/sid/v1/common/errors";
 
 import MfaPage from "./MfaPage.vue";
@@ -109,15 +125,115 @@ describe("MfaPage", () => {
     api.pending = null;
   });
 
-  // Only the factors this page completes are offered, of those the account
-  // has: a passkey second factor is not offered here.
-  it("offers the account's authenticator and recovery codes", () => {
-    api.pending = { secondFactors: [2, 1, 3], enrollableFactors: [] };
+  // Every factor of the account the issuer accepts is offered.
+  // Bug prevented: a user holding their passkey but not their authenticator
+  // could not finish the sign-in.
+  it("offers the account's passkey, authenticator and recovery codes", () => {
+    api.pending = {
+      secondFactors: [
+        StepUpMethod.WEBAUTHN,
+        StepUpMethod.TOTP,
+        StepUpMethod.RECOVERY_CODE,
+      ],
+      enrollableFactors: [],
+    };
     const w = mountPage();
     const types = (challenge(w).props("methods") as { type: string }[]).map(
       (m) => m.type,
     );
-    expect(types).toEqual(["totp", "recovery"]);
+    expect(types).toEqual(["webauthn", "totp", "recovery"]);
+  });
+
+  // A cancelled passkey prompt returns to the factors, and the code of the
+  // same pending sign-in still finishes it.
+  // Bug prevented: a user who cannot use the passkey here left without the
+  // code the issuer also accepts.
+  it("finishes with a code after a cancelled passkey", async () => {
+    api.pending = {
+      secondFactors: [StepUpMethod.WEBAUTHN, StepUpMethod.TOTP],
+      enrollableFactors: [],
+    };
+    api.requestStepUp.mockResolvedValue({
+      challengeId: "c",
+      challenge: { oneofKind: "webauthnOptions", webauthnOptions: "assert" },
+    });
+    api.getPasskey.mockRejectedValue(new PasskeyError("cancelled"));
+    api.verifyTotp.mockResolvedValue({ sessionId: "s" });
+    const w = mountPage();
+
+    challenge(w).vm.$emit("select-method", "webauthn");
+    await flushPromises();
+    expect(api.reset).toHaveBeenCalledOnce();
+    expect(api.setError).toHaveBeenLastCalledWith(
+      "The passkey request was cancelled or timed out",
+    );
+    expect(api.completeStepUp).not.toHaveBeenCalled();
+
+    challenge(w).vm.$emit("submit-totp", "123456");
+    await flushPromises();
+    expect(api.verifyTotp).toHaveBeenCalledExactlyOnceWith("123456");
+    expect(api.onLoginSuccess).toHaveBeenCalledExactlyOnceWith({
+      sessionId: "s",
+    });
+  });
+
+  // The passkey chosen among the factors proves the pending sign-in; a
+  // refused one returns to the factors with the reason and may be retried.
+  it("finishes with the passkey chosen among the factors", async () => {
+    api.pending = {
+      secondFactors: [StepUpMethod.WEBAUTHN, StepUpMethod.TOTP],
+      enrollableFactors: [],
+    };
+    api.requestStepUp.mockResolvedValue({
+      challengeId: "c",
+      challenge: { oneofKind: "webauthnOptions", webauthnOptions: "assert" },
+    });
+    api.getPasskey
+      .mockRejectedValueOnce(new Refused(ErrorReason.INVALID_STATE))
+      .mockResolvedValueOnce("assertion");
+    api.completeStepUp.mockResolvedValue({});
+    const w = mountPage();
+
+    challenge(w).vm.$emit("select-method", "webauthn");
+    await flushPromises();
+    expect(api.onLoginSuccess).not.toHaveBeenCalled();
+    expect(api.reset).toHaveBeenCalledOnce();
+    expect(api.setError).toHaveBeenLastCalledWith(
+      "The passkey was not accepted",
+    );
+
+    challenge(w).vm.$emit("select-method", "webauthn");
+    await flushPromises();
+    expect(api.completeStepUp).toHaveBeenCalledExactlyOnceWith(
+      StepUpMethod.WEBAUTHN,
+      "c",
+      { webauthnAssertion: "assertion" },
+      "pending",
+    );
+    expect(api.onLoginSuccess).toHaveBeenCalledOnce();
+  });
+
+  // A code whose answer was lost is not reported as wrong; the same code
+  // sent again goes on to the registration the sign-in still owes.
+  // Bug prevented: the user told their accepted code was wrong, or sent to
+  // the application without the passkey the policy requires.
+  it("continues to the registration after a lost answer", async () => {
+    api.pending = { secondFactors: [StepUpMethod.TOTP], enrollableFactors: [] };
+    api.verifyTotp
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockResolvedValueOnce({ enrollableFactors: [StepUpMethod.WEBAUTHN] });
+    const w = mountPage();
+
+    challenge(w).vm.$emit("submit-totp", "123456");
+    await flushPromises();
+    expect(api.setError).toHaveBeenLastCalledWith(
+      "The server did not answer. Try again to continue",
+    );
+
+    challenge(w).vm.$emit("submit-totp", "123456");
+    await flushPromises();
+    expect(w.find("[data-test=passkey-owed]").exists()).toBe(true);
+    expect(api.onLoginSuccess).not.toHaveBeenCalled();
   });
 
   // A verified code that delivered the session continues the sign-in.
