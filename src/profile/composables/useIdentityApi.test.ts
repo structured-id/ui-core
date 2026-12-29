@@ -1,4 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
+import { RpcError } from "@protobuf-ts/runtime-rpc";
+import { base64encode } from "@protobuf-ts/runtime";
+import { Any } from "@structured-id/proto/google/protobuf/any";
+import { Status } from "@structured-id/proto/google/rpc/status";
+import { ErrorInfo } from "@structured-id/proto/google/rpc/error_details";
 import {
   CredentialId,
   DeviceId,
@@ -10,6 +15,7 @@ import {
   SessionId,
 } from "@structured-id/ids";
 import {
+  dismissPasskeyPrompt,
   fetchCredentials,
   fetchCurrentProfile,
   fetchPrincipals,
@@ -29,8 +35,11 @@ import {
 // Every IdentityService method the tests call, keyed by its client method name.
 const rpc: Record<string, ReturnType<typeof vi.fn>> = {};
 
-vi.mock("../../index", () => ({
+vi.mock("../../index", async () => ({
   getAccountTransport: vi.fn(),
+  rpcRefusal: (await vi.importActual<object>("../../utils/rpcRefusal"))[
+    "rpcRefusal" as never
+  ],
 }));
 
 vi.mock("@structured-id/proto/sid/v1/identity/identity.client", () => ({
@@ -185,6 +194,81 @@ describe("profile", () => {
   it("refuses an answer without its profile", async () => {
     answers("getCurrentProfile", {});
     await expect(fetchCurrentProfile()).rejects.toBeInstanceOf(TypeError);
+  });
+});
+
+describe("putting the passkey prompt off", () => {
+  /** A sent call that carried `headers` and ends with `answer`. */
+  function call(headers: Record<string, string>, answer: Promise<object>) {
+    return Object.assign(answer, { requestHeaders: headers });
+  }
+
+  /** A refusal with SID's `reason`. */
+  function refused(reason: string): RpcError {
+    const status = Status.create({
+      code: 9,
+      message: "refused",
+      details: [
+        Any.pack(
+          ErrorInfo.create({ domain: "structured.id", reason, metadata: {} }),
+          ErrorInfo,
+        ),
+      ],
+    });
+    return new RpcError("refused", "FAILED_PRECONDITION", {
+      "grpc-status-details-bin": base64encode(Status.toBinary(status)),
+    });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    rpc.recordPasskeyPromptDismissal ??= vi.fn();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // What is tested: a dismissal whose answer was lost is sent again with the
+  // key and period of its first send.
+  // Bug prevented: one "Not now" counted as two skips, the prompt growing
+  // into a dialog earlier than the policy says.
+  it("repeats an unanswered dismissal as the same command", async () => {
+    const first = {
+      "idempotency-key": '"k1"',
+      "sid-operation-period": "7",
+    };
+    rpc.recordPasskeyPromptDismissal
+      .mockImplementationOnce(() =>
+        call(first, Promise.reject(new RpcError("lost", "UNAVAILABLE"))),
+      )
+      .mockImplementationOnce(() => call(first, Promise.resolve({})));
+    const done = dismissPasskeyPrompt();
+    await vi.runAllTimersAsync();
+    await done;
+    expect(
+      rpc.recordPasskeyPromptDismissal.mock.calls.map((c) => c[1].meta),
+    ).toEqual([{}, first]);
+  });
+
+  // What is tested: a definite refusal ends the command, and an installation
+  // that never answers is not asked forever.
+  // Bug prevented: a page calling a refusing installation in a loop.
+  it("stops at a definite refusal and after its last try", async () => {
+    rpc.recordPasskeyPromptDismissal.mockImplementation(() =>
+      call({}, Promise.reject(refused("OPERATION_EXPIRED"))),
+    );
+    await expect(dismissPasskeyPrompt()).rejects.toThrow("refused");
+    expect(rpc.recordPasskeyPromptDismissal).toHaveBeenCalledTimes(1);
+
+    rpc.recordPasskeyPromptDismissal.mockReset();
+    rpc.recordPasskeyPromptDismissal.mockImplementation(() =>
+      call({}, Promise.reject(new RpcError("lost", "UNAVAILABLE"))),
+    );
+    const done = expect(dismissPasskeyPrompt()).rejects.toThrow("lost");
+    await vi.runAllTimersAsync();
+    await done;
+    expect(rpc.recordPasskeyPromptDismissal).toHaveBeenCalledTimes(3);
   });
 });
 

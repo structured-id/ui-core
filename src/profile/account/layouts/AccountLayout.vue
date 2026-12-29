@@ -25,6 +25,11 @@
     </q-header>
 
     <q-page-container>
+      <!-- The security page adds passkeys itself. -->
+      <sid-passkey-prompt
+        :suspended="route.name === 'security'"
+        @added="dialogs.notify('positive', 'Passkey added')"
+      />
       <router-view />
     </q-page-container>
   </q-layout>
@@ -34,6 +39,7 @@
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { bffLogout, useAuthStore } from "../../../index";
+import { SidPasskeyPrompt } from "../../index";
 import { useAccountDialogs } from "../config";
 import type { AccountTab } from "../routes";
 

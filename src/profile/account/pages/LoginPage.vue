@@ -33,6 +33,7 @@
         <sign-in-connection-list
           :connections="connections"
           :leaving="leaving"
+          :disable="passkeyLoading || otherWay"
           @choose="signInThrough"
         />
       </template>
@@ -43,7 +44,7 @@
       :login-fn="loginPassingCaptcha"
       local-login
       :password-sign-in="offer.password"
-      :disable="passkeyLoading"
+      :disable="passkeyLoading || leaving !== null"
       :remembered-logins="logins"
       :register-url="
         offer.registration
@@ -98,6 +99,7 @@
         <sign-in-connection-list
           :connections="connections"
           :leaving="leaving"
+          :disable="passkeyLoading || otherWay"
           @choose="signInThrough"
         />
       </template>
@@ -189,7 +191,9 @@ const {
   leaving,
   load,
   signInThrough,
-} = useSignInConnections(() => route.query.rd, window.location.origin);
+} = useSignInConnections(() => route.query.rd, window.location.origin, {
+  withoutPasskeyOffer: (leave) => withoutPasskeyOffer(leave),
+});
 const connections = computed(() =>
   request.value === "confirmed" && !context.value?.federation
     ? []

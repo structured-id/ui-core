@@ -7,6 +7,7 @@ import {
   completeUpstream,
   startUpstream,
   useUpstreamCallback,
+  useUpstreamSignIn,
   type UpstreamApi,
   type UpstreamBrowser,
   type UpstreamOutcome,
@@ -81,6 +82,95 @@ describe("startUpstream", () => {
     await expect(startUpstream(P1, RD, calls, page)).rejects.toThrow("refused");
     expect(page.left).toEqual([]);
     expect(sessionStorage.length).toBe(0);
+  });
+});
+
+describe("useUpstreamSignIn", () => {
+  /** The login page's providers over `calls`, leaving through `browser`. */
+  async function loginPage(calls: UpstreamApi, leaving: UpstreamBrowser) {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/", component: { template: "<div />" } }],
+    });
+    await router.push("/");
+    // As usePasskeySignIn's: which of its runs is under way, and how it ended.
+    const runs: string[] = [];
+    let result!: ReturnType<typeof useUpstreamSignIn>;
+    const app = createApp(
+      defineComponent({
+        setup() {
+          result = useUpstreamSignIn(() => RD, {
+            api: calls,
+            browser: leaving,
+            async withoutPasskeyOffer(signIn) {
+              runs.push("withdrawn");
+              try {
+                return await signIn();
+              } catch (e) {
+                runs.push("offered again");
+                throw e;
+              }
+            },
+          });
+          return () => null;
+        },
+      }),
+    );
+    app.use(router);
+    app.mount(document.createElement("div"));
+    return { ...result, runs, app };
+  }
+
+  // What is tested: the passkey offer is withdrawn before the issuer is
+  // asked to start, and stays withdrawn while the browser leaves.
+  // Bug prevented: a passkey picked from the login field while the start is
+  // under way signing the user in the other way.
+  it("leaves for the provider without a waiting passkey offer", async () => {
+    const calls = api();
+    const leaving = browser();
+    const page = await loginPage(calls, leaving);
+    calls.initiate.mockImplementation(async () => {
+      expect(page.runs).toEqual(["withdrawn"]);
+      return { authorizationUrl: "https://idp.example.com/a", stateToken: "s" };
+    });
+    await page.signInWith(P1);
+    expect(leaving.left).toEqual(["https://idp.example.com/a"]);
+    expect(page.runs).toEqual(["withdrawn"]);
+    expect(page.loading.value).toBe(P1.toString());
+    page.app.unmount();
+  });
+
+  // What is tested: a start the issuer refuses shows why, gives the offer
+  // back and can be made again.
+  // Bug prevented: a provider that cannot be reached leaving the page without
+  // its passkeys or with dead buttons.
+  it("offers everything again when the provider cannot be started", async () => {
+    const calls = api();
+    calls.initiate.mockRejectedValueOnce(new Error("unreachable"));
+    const leaving = browser();
+    const page = await loginPage(calls, leaving);
+    await page.signInWith(P1);
+    expect(page.runs).toEqual(["withdrawn", "offered again"]);
+    expect(page.error.value).not.toBeNull();
+    expect(page.loading.value).toBeNull();
+
+    await page.signInWith(P1);
+    expect(page.error.value).toBeNull();
+    expect(leaving.left).toHaveLength(1);
+    page.app.unmount();
+  });
+
+  // What is tested: a page the browser restores on Back offers its providers
+  // again (HTML Standard, the pageshow event's `persisted`).
+  // Bug prevented: every provider button dead after returning from one.
+  it("offers its providers again when the user comes back", async () => {
+    const page = await loginPage(api(), browser());
+    await page.signInWith(P1);
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    );
+    expect(page.loading.value).toBeNull();
+    page.app.unmount();
   });
 });
 

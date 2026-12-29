@@ -7,10 +7,16 @@
 // the installation never stored.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
+import {
+  CredentialType,
+  ProfileType,
+} from "@structured-id/proto/sid/v1/identity/identity";
 
 const api = vi.hoisted(() => ({
   fetchCredentials: vi.fn(),
   fetchPrincipals: vi.fn(),
+  fetchCurrentProfile: vi.fn(),
+  readOffer: vi.fn(),
   webAuthnRegistrationStart: vi.fn(),
   webAuthnRegistrationFinish: vi.fn(),
   createPasskey: vi.fn(),
@@ -26,7 +32,23 @@ const PasskeyError = vi.hoisted(
     },
 );
 
-vi.mock("../../index", () => ({
+// The ceremony and what decides whether it is offered are the real ones, over
+// the installation's calls.
+vi.mock("../../composables/useAuthApi", () => ({
+  webAuthnRegistrationStart: api.webAuthnRegistrationStart,
+  webAuthnRegistrationFinish: api.webAuthnRegistrationFinish,
+}));
+vi.mock("../../composables/useIdentityApi", () => ({
+  fetchCurrentProfile: api.fetchCurrentProfile,
+}));
+vi.mock("../../composables/useSignInOffer", () => ({
+  signInOfferApi: () => ({ read: api.readOffer }),
+}));
+
+vi.mock("../../index", async () => ({
+  ...(await vi.importActual<object>(
+    "../../composables/usePasskeyRegistration",
+  )),
   SecuritySettings: {
     name: "SecuritySettings",
     props: ["credentials"],
@@ -48,8 +70,6 @@ vi.mock("../../index", () => ({
     recoverabilityProgress: { value: 0 },
     recoveryMethods: { value: [] },
   }),
-  webAuthnRegistrationStart: api.webAuthnRegistrationStart,
-  webAuthnRegistrationFinish: api.webAuthnRegistrationFinish,
 }));
 
 vi.mock("../../../index", () => ({
@@ -102,6 +122,10 @@ describe("SecurityPage, adding a passkey", () => {
     vi.stubGlobal("PublicKeyCredential", class {});
     api.fetchCredentials.mockResolvedValue([]);
     api.fetchPrincipals.mockResolvedValue([]);
+    api.fetchCurrentProfile.mockResolvedValue({
+      profileType: ProfileType.PERSONAL,
+    });
+    api.readOffer.mockResolvedValue({ passkey: true });
     api.webAuthnRegistrationStart.mockResolvedValue({ options: OPTIONS });
     api.webAuthnRegistrationFinish.mockResolvedValue({});
     api.createPasskey.mockResolvedValue(CREATED);
@@ -155,5 +179,40 @@ describe("SecurityPage, adding a passkey", () => {
     vi.stubGlobal("PublicKeyCredential", undefined);
     const page = await mountPage();
     expect(page.find('[data-test="add-passkey"]').exists()).toBe(false);
+  });
+
+  // Bug prevented: on an installation without passkey settings (one reached
+  // at an IP address) the browser still knows WebAuthn, and the button led to
+  // a refusal. The passkeys the account has stay listed for removal.
+  it("offers nothing where the installation serves no passkeys", async () => {
+    const held = { type: CredentialType.WEBAUTHN };
+    api.fetchCredentials.mockResolvedValue([held]);
+    api.readOffer.mockResolvedValue({ passkey: false });
+    const page = await mountPage();
+    expect(page.find('[data-test="add-passkey"]').exists()).toBe(false);
+    expect(
+      page.findComponent({ name: "SecuritySettings" }).props("credentials"),
+    ).toEqual([held]);
+  });
+
+  // Bug prevented: a user of another issuer asked to register, here, a key
+  // their own issuer would never accept.
+  it("offers nothing to an identity of another issuer", async () => {
+    api.fetchCurrentProfile.mockResolvedValue({
+      profileType: ProfileType.FEDERATED,
+    });
+    const page = await mountPage();
+    expect(page.find('[data-test="add-passkey"]').exists()).toBe(false);
+  });
+
+  // Bug prevented: a button shown for an installation that never said it
+  // serves passkeys, or its silence taken for a page that cannot be used.
+  it("offers nothing until the installation answers", async () => {
+    api.readOffer.mockRejectedValue(new Error("unreachable"));
+    const page = await mountPage();
+    expect(page.find('[data-test="add-passkey"]').exists()).toBe(false);
+    expect(
+      page.findComponent({ name: "SecuritySettings" }).props("credentials"),
+    ).toEqual([]);
   });
 });

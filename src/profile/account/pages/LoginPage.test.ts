@@ -13,6 +13,13 @@ const page = vi.hoisted(() => ({
   listed: [] as { handle: string; name: string }[],
   load: vi.fn(),
   signInThrough: vi.fn(),
+  connectionOptions: undefined as
+    | undefined
+    | {
+        withoutPasskeyOffer: (
+          signIn: () => Promise<unknown>,
+        ) => Promise<unknown>;
+      },
   rd: [] as unknown[],
   origin: [] as string[],
   // What the installation answers its sign-in page may offer, one answer per
@@ -103,7 +110,12 @@ vi.mock("../../index", () => ({
       forget: page.forget,
     };
   },
-  useSignInConnections: (rd: () => unknown, origin: string) => {
+  useSignInConnections: (
+    rd: () => unknown,
+    origin: string,
+    options: typeof page.connectionOptions,
+  ) => {
+    page.connectionOptions = options;
     const connections = ref<{ handle: string; name: string }[]>([]);
     page.rd.push(rd());
     page.origin.push(origin);
@@ -171,7 +183,8 @@ const stubs = {
     name: "QBtn",
     props: ["label", "loading", "disable"],
     emits: ["click"],
-    template: "<button @click=\"$emit('click')\">{{ label }}</button>",
+    template:
+      "<button :disabled='disable' @click=\"$emit('click')\">{{ label }}</button>",
   },
   RouterLink: {
     name: "RouterLink",
@@ -322,6 +335,28 @@ describe("the sign-in page's entry connections", () => {
     ]);
     await buttons[1]!.trigger("click");
     expect(page.signInThrough).toHaveBeenCalledExactlyOnceWith("bbbb2222");
+  });
+
+  // What is tested: a connection is left through with the page's own passkey
+  // offer withdrawn, and none can be chosen while another sign-in runs.
+  // Bug prevented: an earlier passkey offer, or a running sign-in, finishing
+  // after the user chose a connection.
+  it("runs no connection beside another way of signing in", async () => {
+    page.listed = [{ handle: "aaaa1111", name: "Partner" }];
+    const w = await shown();
+    const button = () => w.get('[data-test="sign-in-connection"]');
+    const leave = vi.fn().mockResolvedValue(undefined);
+    await page.connectionOptions!.withoutPasskeyOffer(leave);
+    expect(page.withoutPasskeyOffer).toHaveBeenCalledExactlyOnceWith(leave);
+
+    expect(button().attributes("disabled")).toBeUndefined();
+    page.passkeyLoading.value = true;
+    await flushPromises();
+    expect(button().attributes("disabled")).toBeDefined();
+    page.passkeyLoading.value = false;
+    page.otherWay.value = true;
+    await flushPromises();
+    expect(button().attributes("disabled")).toBeDefined();
   });
 });
 

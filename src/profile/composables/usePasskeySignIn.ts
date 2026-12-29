@@ -20,6 +20,7 @@ import {
   webAuthnAuthenticationFinish,
   webAuthnAuthenticationStart,
 } from "./useAuthApi";
+import { onPageRestored } from "../pageRestored";
 import type { PendingSignIn } from "../pendingSignIn";
 import {
   withCaptcha,
@@ -121,6 +122,12 @@ export interface PasskeySignInOptions {
   /** How the page passes a CAPTCHA the issuer asks for. */
   captcha?: CaptchaOptions;
 }
+
+/**
+ * Runs another way of signing in with the page's waiting passkey offer
+ * withdrawn; the offer is made again when that way fails.
+ */
+export type WithoutPasskeyOffer = <T>(signIn: () => Promise<T>) => Promise<T>;
 
 /** Whether the user or the page ended the request: there is nothing to tell. */
 function dismissed(e: unknown): boolean {
@@ -235,7 +242,7 @@ export function usePasskeySignIn(options: PasskeySignInOptions) {
    * Run another way of signing in: the waiting offer ends before it, and is
    * made again when it did not sign in.
    */
-  async function withoutPasskeyOffer<T>(signIn: () => Promise<T>): Promise<T> {
+  const withoutPasskeyOffer: WithoutPasskeyOffer = async (signIn) => {
     const offered = offer !== null;
     withdrawPasskeyOffer();
     otherWay.value = true;
@@ -246,9 +253,11 @@ export function usePasskeySignIn(options: PasskeySignInOptions) {
       if (offered) void offerPasskey();
       throw e;
     }
-  }
+  };
 
   if (getCurrentScope()) onScopeDispose(withdrawPasskeyOffer);
+  // Left for another issuer and come back: that way did not sign in here.
+  onPageRestored(() => (otherWay.value = false));
 
   return {
     signInWithPasskey,

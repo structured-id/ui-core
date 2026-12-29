@@ -16,7 +16,7 @@
       @edit-label="editLabel"
       @revoke="confirmRevoke"
     >
-      <template v-if="passkeysSupported" #actions>
+      <template v-if="passkeyOffered" #actions>
         <div class="q-mt-md">
           <q-btn
             outline
@@ -98,15 +98,15 @@ import {
   WrongCurrentPasswordError,
   fetchCredentials,
   fetchPrincipals,
+  passkeyRegistrationOffered,
   revokeCredential,
   updateCredentialLabel,
+  usePasskeyRegistration,
   useSecurityLevel,
-  webAuthnRegistrationFinish,
-  webAuthnRegistrationStart,
   type Credential,
   type Principal,
 } from "../../index";
-import { PasskeyError, createPasskey, refusalMessage } from "../../../index";
+import { refusalMessage } from "../../../index";
 import { useAccountAuth, useAccountDialogs } from "../config";
 
 const dialogs = useAccountDialogs();
@@ -172,43 +172,26 @@ async function confirmRevoke(cred: Credential) {
   }
 }
 
-/** Whether this browser can create a passkey at all. */
-const passkeysSupported = typeof PublicKeyCredential !== "undefined";
-const addingPasskey = ref(false);
-const passkeyError = ref<string | null>(null);
+/** A passkey can be added here; the ones the account has are listed anyway. */
+const passkeyOffered = ref(false);
 
-/**
- * Adds a passkey to the signed-in account: the installation decides whether
- * this session may enroll one, the device creates it, and only a finished
- * registration counts. A ceremony the user cancels adds nothing and says so.
- */
-async function addPasskey() {
-  addingPasskey.value = true;
-  passkeyError.value = null;
+async function loadPasskeyOffer() {
   try {
-    const started = await webAuthnRegistrationStart();
-    const credential = await createPasskey(started.options);
-    await webAuthnRegistrationFinish(credential);
-    dialogs.notify("positive", "Passkey added");
-    await load();
-  } catch (e) {
-    if (e instanceof PasskeyError) {
-      // A request the page stopped itself has nothing to tell.
-      if (e.failure !== "aborted") {
-        passkeyError.value =
-          e.failure === "cancelled"
-            ? "No passkey was added: the request was cancelled or timed out"
-            : e.failure === "already-registered"
-              ? "This device already holds a passkey for this account"
-              : "The passkey was not added";
-      }
-    } else {
-      passkeyError.value = refusalMessage(e, "The passkey was not added");
-    }
-  } finally {
-    addingPasskey.value = false;
+    passkeyOffered.value = await passkeyRegistrationOffered();
+  } catch {
+    // Not known to be served: nothing is offered.
+    passkeyOffered.value = false;
   }
 }
+
+const {
+  adding: addingPasskey,
+  error: passkeyError,
+  addPasskey,
+} = usePasskeyRegistration(async () => {
+  dialogs.notify("positive", "Passkey added");
+  await load();
+});
 
 /** The current password is proved inside the change, whatever the policy. */
 async function changePassword() {
@@ -240,6 +223,7 @@ async function changePassword() {
 onMounted(() => {
   void prewarm();
   void load();
+  void loadPasskeyOffer();
 });
 </script>
 
