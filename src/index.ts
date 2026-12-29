@@ -101,6 +101,7 @@ export {
 } from "./utils/normalizePrincipal";
 
 export {
+  commandOutcomeUnknown,
   rpcRefusal,
   rpcReason,
   refusalMessage,
