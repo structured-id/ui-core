@@ -58,6 +58,7 @@ vi.mock("../../index", async () => ({
 
 vi.mock("../../../index", () => ({
   PasskeyError: class PasskeyError extends Error {},
+  commandOutcomeUnknown: (e: unknown) => !(e instanceof Refused),
   base32: () => "SECRET",
   createPasskey: api.createPasskey,
   getPasskey: api.getPasskey,

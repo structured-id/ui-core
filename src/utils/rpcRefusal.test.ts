@@ -13,9 +13,12 @@ import {
   CaptchaKind,
   ErrorReason,
 } from "@structured-id/proto/sid/v1/common/errors";
+import { GrpcWebFetchTransport } from "@protobuf-ts/grpcweb-transport";
+import { OperationServiceClient } from "@structured-id/proto/sid/v1/common/operation.client";
 import {
   MFA_CONTINUATION_TEXTS,
   REFUSAL_TEXTS,
+  commandOutcomeUnknown,
   refusalMessage,
   rpcReason,
   rpcRefusal,
@@ -41,6 +44,45 @@ const info = Any.pack(
   }),
   ErrorInfo,
 );
+
+describe("commandOutcomeUnknown", () => {
+  /** The failure the real transport raises when `fetch` behaves as given. */
+  async function failure(fetch: typeof globalThis.fetch): Promise<unknown> {
+    const transport = new GrpcWebFetchTransport({
+      baseUrl: "https://sid.example.com",
+      fetch,
+    });
+    try {
+      await new OperationServiceClient(transport).getOperationPeriod({});
+    } catch (e) {
+      return e;
+    }
+    throw new Error("the call did not fail");
+  }
+
+  // What is tested: a broken connection and a proxy answering for a server
+  // it lost leave the outcome open, as the transport really reports them.
+  // Bug prevented: both arrive as an RpcError and passed for a refusal, so a
+  // committed command was never repeated.
+  it("is open without the server's own answer", async () => {
+    expect(
+      commandOutcomeUnknown(
+        await failure(() => Promise.reject(new TypeError("Failed to fetch"))),
+      ),
+    ).toBe(true);
+    for (const status of [502, 503, 504]) {
+      expect(
+        commandOutcomeUnknown(
+          await failure(async () => new Response("", { status })),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("is settled by the server's refusal", () => {
+    expect(commandOutcomeUnknown(refused([info]))).toBe(false);
+  });
+});
 
 describe("rpcRefusal", () => {
   // The contract a page branches on is the (domain, reason) pair of ErrorInfo.

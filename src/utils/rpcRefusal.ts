@@ -101,6 +101,31 @@ export function rpcRefusal(err: unknown): RpcRefusal | null {
 }
 
 /**
+ * The codes that do not tell whether the command took effect. The transport
+ * reports a broken connection as `INTERNAL` and a cut answer as `DATA_LOSS`;
+ * a proxy answers for a server it lost with `UNKNOWN`, `UNAVAILABLE` or
+ * `DEADLINE_EXCEEDED`; a call limit refuses the repeat, not the command.
+ */
+const UNKNOWN_OUTCOME: ReadonlySet<string> = new Set([
+  "CANCELLED",
+  "DATA_LOSS",
+  "DEADLINE_EXCEEDED",
+  "INTERNAL",
+  "RESOURCE_EXHAUSTED",
+  "UNAVAILABLE",
+  "UNKNOWN",
+]);
+
+/**
+ * Whether the failure `err` of a sent command leaves open if the server
+ * committed it. Such a command is repeated as it was sent; any other failure
+ * is the server's own refusal of it.
+ */
+export function commandOutcomeUnknown(err: unknown): boolean {
+  return !(err instanceof RpcError) || UNKNOWN_OUTCOME.has(err.code);
+}
+
+/**
  * The stable reason of a refused call in `domain` (SID's by default); null for
  * any other error or a reason of another domain.
  */

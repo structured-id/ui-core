@@ -13,9 +13,16 @@ const page = vi.hoisted(() => ({
   calls: [] as string[],
 }));
 
+// The passkey step is the real one, over the installation's calls.
+vi.mock("../../composables/useAuthApi", () => ({
+  completeStepUp: page.completeStepUp,
+  requestStepUp: page.requestStepUp,
+}));
+
 vi.mock("../../index", async () => {
   const proto = await import("@structured-id/proto/sid/v1/authn/auth");
   return {
+    ...(await vi.importActual<object>("../../composables/usePasskeyStepUp")),
     SidMfaChallenge: {
       name: "SidMfaChallenge",
       props: ["methods", "title", "subtitle"],
@@ -35,7 +42,6 @@ vi.mock("../../index", async () => {
     },
     StepUpMethod: proto.StepUpMethod,
     completeStepUp: page.completeStepUp,
-    requestStepUp: page.requestStepUp,
     signInStepUp: () => page.offered,
     useLoginSuccess: () => ({ onLoginSuccess: page.onLoginSuccess }),
   };
@@ -43,6 +49,8 @@ vi.mock("../../index", async () => {
 
 vi.mock("../../../index", () => ({
   PasskeyError: class extends Error {},
+  // A call either got the issuer's refusal or no answer at all.
+  commandOutcomeUnknown: (e: Error) => e.message !== "refused",
   getPasskey: page.getPasskey,
   refusalMessage: (_e: unknown, fallback: string) => fallback,
 }));
@@ -85,7 +93,7 @@ describe("a passkey attempt that fails", () => {
     page.offered = {
       allowedMethods: [StepUpMethod.WEBAUTHN, StepUpMethod.TOTP],
     };
-    page.requestStepUp.mockRejectedValue(new Error("unavailable"));
+    page.requestStepUp.mockRejectedValue(new Error("refused"));
     const w = await shown();
     w.findComponent({ name: "SidMfaChallenge" }).vm.$emit(
       "select-method",
@@ -121,6 +129,32 @@ describe("a passkey attempt that fails", () => {
       "reset",
       "error:The passkey was not accepted",
     ]);
+  });
+
+  // What is tested: choosing the passkey again after a lost answer sends the
+  // same completion, and the elevated session continues.
+  // Bug prevented: a new challenge asked of a session the issuer already
+  // replaced, which it refuses as ended.
+  it("repeats a completion whose answer was lost", async () => {
+    page.offered = { allowedMethods: [StepUpMethod.WEBAUTHN] };
+    page.requestStepUp.mockResolvedValue({
+      challengeId: { toWire: () => "c" },
+      challenge: { oneofKind: "webauthnOptions", webauthnOptions: "{}" },
+    });
+    page.getPasskey.mockResolvedValue(new Uint8Array([1]));
+    page.completeStepUp
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockResolvedValueOnce({});
+    const w = await shown();
+    const challenge = w.findComponent({ name: "SidMfaChallenge" });
+    challenge.vm.$emit("select-method", "webauthn");
+    await flushPromises();
+    challenge.vm.$emit("select-method", "webauthn");
+    await flushPromises();
+    expect(page.requestStepUp).toHaveBeenCalledOnce();
+    expect(page.getPasskey).toHaveBeenCalledOnce();
+    expect(page.completeStepUp).toHaveBeenCalledTimes(2);
+    expect(page.onLoginSuccess).toHaveBeenCalledOnce();
   });
 });
 

@@ -5,30 +5,15 @@
  * again resumes it.
  */
 import { ref } from "vue";
-import { StepUpMethod } from "@structured-id/proto/sid/v1/authn/auth";
 import { ErrorReason } from "@structured-id/proto/sid/v1/common/errors";
+import { commandOutcomeUnknown, createPasskey, rpcRefusal } from "../../index";
 import {
-  PasskeyError,
-  createPasskey,
-  getPasskey,
-  refusalMessage,
-  rpcRefusal,
-} from "../../index";
-import {
-  completeStepUp,
   finishSignInPasskeyRegistration,
-  requestStepUp,
   webAuthnRegistrationStart,
 } from "./useAuthApi";
 import type { LoginSuccessResult } from "./useLoginSuccess";
 import type { PasskeyChoice } from "./usePasskeyRegistration";
-
-/** The message for a failed passkey step; a cancelled prompt says so. */
-function failureText(e: unknown, fallback: string): string {
-  return e instanceof PasskeyError && e.failure === "cancelled"
-    ? "The passkey request was cancelled or timed out"
-    : refusalMessage(e, fallback);
-}
+import { passkeyStepFailure, usePasskeyStepUp } from "./usePasskeyStepUp";
 
 /**
  * The step for a page: `onSignedIn` is its ordinary success handler. With
@@ -42,6 +27,7 @@ export function useSignInPasskeyStep(
   const assertionOwed = ref(asserting);
   const busy = ref(false);
   const error = ref<string | null>(null);
+  const { proveWithPasskey } = usePasskeyStepUp("pending");
 
   /**
    * The passkey the authenticator created, until the issuer answers its
@@ -52,24 +38,10 @@ export function useSignInPasskeyStep(
   /** Finish the sign-in with an assertion of its passkey. */
   async function assert() {
     try {
-      const started = await requestStepUp(StepUpMethod.WEBAUTHN, "pending");
-      if (
-        !started.challengeId ||
-        started.challenge.oneofKind !== "webauthnOptions"
-      ) {
-        throw new Error("The issuer sent no passkey challenge");
-      }
-      const assertion = await getPasskey(started.challenge.webauthnOptions);
-      // The session cookie arrives with the answer.
-      await completeStepUp(
-        StepUpMethod.WEBAUTHN,
-        started.challengeId,
-        { webauthnAssertion: assertion },
-        "pending",
-      );
+      await proveWithPasskey();
       await onSignedIn();
     } catch (e) {
-      error.value = failureText(e, "The passkey was not accepted");
+      error.value = passkeyStepFailure(e, "The passkey was not accepted");
     }
   }
 
@@ -94,16 +66,15 @@ export function useSignInPasskeyStep(
       created = null;
       await onSignedIn({ sessionId });
     } catch (e) {
-      const refusal = rpcRefusal(e);
       // The issuer answered: this attempt is over. Without an answer the
       // finish may not have arrived, or its answer was lost: the same passkey
       // is sent again, which the issuer registers once.
-      if (refusal) created = null;
-      if (refusal?.reasonCode === ErrorReason.STEP_UP_REQUIRED) {
+      if (!commandOutcomeUnknown(e)) created = null;
+      if (rpcRefusal(e)?.reasonCode === ErrorReason.STEP_UP_REQUIRED) {
         assertionOwed.value = true;
         await assert();
       } else {
-        error.value = failureText(e, "The passkey could not be added");
+        error.value = passkeyStepFailure(e, "The passkey could not be added");
       }
     }
   }

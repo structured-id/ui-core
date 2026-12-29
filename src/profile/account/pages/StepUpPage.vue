@@ -35,17 +35,17 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
-import type { StepUpChallengeId } from "@structured-id/ids";
 import {
   SidMfaChallenge,
   StepUpMethod,
   completeStepUp,
-  requestStepUp,
+  passkeyStepFailure,
   signInStepUp,
   useLoginSuccess,
+  usePasskeyStepUp,
   type MfaMethod,
 } from "../../index";
-import { PasskeyError, getPasskey, refusalMessage } from "../../../index";
+import { refusalMessage } from "../../../index";
 import { withContinuation } from "../continuation";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
 
@@ -90,30 +90,21 @@ const methods = computed<MfaMethod[]>(() =>
 
 const challenge = ref<InstanceType<typeof SidMfaChallenge> | null>(null);
 
+const { proveWithPasskey } = usePasskeyStepUp("sign-in");
+
 async function verify(
   method: StepUpMethod,
   proof: Parameters<typeof completeStepUp>[2],
-  challengeId?: StepUpChallengeId,
 ) {
   challenge.value?.setLoading(true);
   challenge.value?.setError(null);
   try {
     // The new session cookie arrives with the answer.
-    await completeStepUp(method, challengeId, proof, "sign-in");
+    await completeStepUp(method, undefined, proof, "sign-in");
     challenge.value?.setSuccess();
     await onLoginSuccess();
   } catch (e) {
-    // A refused passkey goes back to the methods, as a failed prompt does;
-    // a refused code stays on its form for another try.
-    if (method === StepUpMethod.WEBAUTHN) challenge.value?.reset();
-    challenge.value?.setError(
-      refusalMessage(
-        e,
-        method === StepUpMethod.WEBAUTHN
-          ? "The passkey was not accepted"
-          : "The code was not accepted",
-      ),
-    );
+    challenge.value?.setError(refusalMessage(e, "The code was not accepted"));
   } finally {
     challenge.value?.setLoading(false);
   }
@@ -125,28 +116,17 @@ async function onSelect(method: string) {
   challenge.value?.setLoading(true);
   challenge.value?.setError(null);
   try {
-    const started = await requestStepUp(StepUpMethod.WEBAUTHN, "sign-in");
-    if (
-      !started.challengeId ||
-      started.challenge.oneofKind !== "webauthnOptions"
-    ) {
-      throw new Error("The issuer sent no passkey challenge");
-    }
-    const assertion = await getPasskey(started.challenge.webauthnOptions);
-    await verify(
-      StepUpMethod.WEBAUTHN,
-      { webauthnAssertion: assertion },
-      started.challengeId,
-    );
+    await proveWithPasskey();
+    challenge.value?.setSuccess();
+    await onLoginSuccess();
   } catch (e) {
     // Back to the offered methods: the passkey phase has no retry of its
     // own, so the user retries or picks another factor from the list.
     challenge.value?.reset();
     challenge.value?.setError(
-      e instanceof PasskeyError && e.failure === "cancelled"
-        ? "The passkey request was cancelled or timed out"
-        : refusalMessage(e, "The passkey was not accepted"),
+      passkeyStepFailure(e, "The passkey was not accepted"),
     );
+  } finally {
     challenge.value?.setLoading(false);
   }
 }
