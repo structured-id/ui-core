@@ -106,6 +106,17 @@
             :readonly="isSystem"
             :rules="[(v: string) => !!v || 'Name is required']"
           />
+          <div class="text-subtitle2">Operated by</div>
+          <q-toggle
+            v-model="generalForm.operated"
+            label="This organization operates the application"
+            :disable="isSystem"
+            data-test="operated"
+          />
+          <div class="text-caption text-grey">
+            {{ OPERATED_HINT }} Turning this off ends only the access given on
+            this basis.
+          </div>
           <template v-if="client">
             <div class="text-subtitle2">Client status</div>
             <q-toggle
@@ -657,6 +668,7 @@ import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { copyToClipboard, useQuasar } from "quasar";
 import {
+  OPERATED_HINT,
   useApplicationsStore,
   isApplicationActive,
   isManagedApplication,
@@ -693,6 +705,7 @@ const showSecret = ref(false);
 
 const generalForm = reactive({
   name: "",
+  operated: false,
 });
 
 const protocolForm = reactive({
@@ -769,8 +782,22 @@ const isSystem = computed(
   () => !!store.currentApp && isManagedApplication(store.currentApp),
 );
 
+/**
+ * What the General section changes. An unchanged field is left out, so saving
+ * one never repeats an older value of the other over a change made meanwhile.
+ */
+const generalChange = computed(() => {
+  const app = store.currentApp;
+  if (!app) return {};
+  return {
+    ...(generalForm.name !== app.name ? { name: generalForm.name } : {}),
+    ...(generalForm.operated !== app.operatedByOrganization
+      ? { operatedByOrganization: generalForm.operated }
+      : {}),
+  };
+});
 const generalFormChanged = computed(
-  () => store.currentApp && generalForm.name !== store.currentApp.name,
+  () => Object.keys(generalChange.value).length > 0,
 );
 
 const grantTypeOptions = [
@@ -821,6 +848,10 @@ function follow<T>(stored: () => T, fill: (value: T) => void) {
 follow(
   () => store.currentApp?.name ?? "",
   (name) => (generalForm.name = name),
+);
+follow(
+  () => store.currentApp?.operatedByOrganization ?? false,
+  (operated) => (generalForm.operated = operated),
 );
 follow(
   () => client.value?.backchannelLogoutRetries ?? 0,
@@ -929,7 +960,7 @@ async function saveGeneral() {
   try {
     await store.updateApplication({
       id: store.currentApp.id,
-      name: generalForm.name,
+      ...generalChange.value,
     });
     $q.notify({ type: "positive", message: "Application updated" });
   } catch {

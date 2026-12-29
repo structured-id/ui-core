@@ -36,6 +36,10 @@ export function isManagedApplication(app: Application): boolean {
   );
 }
 
+/** What declaring that the organization operates an application changes. */
+export const OPERATED_HINT =
+  "When both an application and the resource it signs in for (or the issuer's UserInfo) are the organization's own, an ordinary sign-in asks no separate consent to profile fields. From a profile of another issuer the application gets only the fields already allowed for this use. Other permissions may still need the user's consent.";
+
 export const useApplicationsStore = defineStore("applications", () => {
   const applications = ref<Application[]>([]);
   const loading = ref(false);

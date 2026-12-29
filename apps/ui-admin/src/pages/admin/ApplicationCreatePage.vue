@@ -27,6 +27,15 @@
             label="Application name"
             :rules="[(v: string) => !!v || 'Name is required']"
           />
+          <div class="text-subtitle2">Operated by</div>
+          <q-toggle
+            v-model="form.operated"
+            label="This organization operates the application"
+            data-test="operated"
+          />
+          <div class="text-caption text-grey">
+            {{ OPERATED_HINT }}
+          </div>
           <div class="text-subtitle2">Roles</div>
           <div class="text-caption text-grey">
             A client obtains tokens; a protected resource is an API that accepts
@@ -304,7 +313,10 @@
 <script setup lang="ts">
 import { ref, computed, reactive } from "vue";
 import { copyToClipboard } from "quasar";
-import { useApplicationsStore } from "#admin/stores/applications";
+import {
+  OPERATED_HINT,
+  useApplicationsStore,
+} from "#admin/stores/applications";
 import { ApplicationType } from "@structured-id/proto/sid/v1/projects/projects";
 import { IdTokenSigningAlgorithm } from "@structured-id/proto/sid/v1/common/id_token";
 import type { Application } from "@structured-id/proto/sid/v1/projects/projects";
@@ -325,6 +337,8 @@ const createdApp = ref<Application | null>(null);
 
 const form = reactive({
   name: "",
+  // An outside application unless the administrator declares it their own.
+  operated: false,
   withClient: true,
   withResource: false,
   type: ApplicationType.WEB as ApplicationType,
@@ -433,6 +447,7 @@ async function submit() {
     const response = await store.createApplication({
       projectId,
       name: form.name,
+      operatedByOrganization: form.operated,
       client: form.withClient
         ? {
             type: form.type,
