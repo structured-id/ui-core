@@ -25,12 +25,12 @@
           color="primary"
           class="full-width"
           :label="assertionOwed ? 'Use passkey' : 'Add passkey'"
-          :loading="busy"
+          :loading="passkeyBusy"
           data-test="passkey-action"
           @click="assertionOwed ? assertPasskey() : registerPasskey()"
         />
-        <div v-if="error" class="text-negative text-body2 q-mt-sm">
-          {{ error }}
+        <div v-if="passkeyError" class="text-negative text-body2 q-mt-sm">
+          {{ passkeyError }}
         </div>
       </q-card-section>
     </q-card>
@@ -119,31 +119,19 @@
 import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { StepUpMethod } from "@structured-id/proto/sid/v1/authn/auth";
-import { ErrorReason } from "@structured-id/proto/sid/v1/common/errors";
 import {
   SidMfaChallenge,
-  completeStepUp,
-  finishSignInPasskeyRegistration,
   finishTotpEnrollment,
   pendingSignIn,
-  requestStepUp,
   startTotpEnrollment,
   useLoginSuccess,
+  useSignInPasskeyStep,
   verifyRecoveryCode,
   verifyTotp,
-  webAuthnRegistrationStart,
   type MfaMethod,
   type MfaVerifyResult,
 } from "../../index";
-import {
-  PasskeyError,
-  base32,
-  createPasskey,
-  getPasskey,
-  refusalMessage,
-  rpcRefusal,
-  totpKeyUri,
-} from "../../../index";
+import { base32, refusalMessage, totpKeyUri } from "../../../index";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
 import { withContinuation } from "../continuation";
 
@@ -182,11 +170,18 @@ const methods = computed<MfaMethod[]>(() =>
 );
 
 /**
- * The sign-in completes with a passkey assertion: the pending record names
- * the passkey as its step (registered earlier in this sign-in, or the
- * account's), and no code on this page completes it instead.
+ * The passkey the sign-in completes with. It owes the assertion alone when
+ * the pending record names the passkey as its step (registered earlier in
+ * this sign-in, or the account's) and no code on this page completes it.
  */
-const assertionOwed = ref(
+const {
+  assertionOwed,
+  busy: passkeyBusy,
+  error: passkeyError,
+  registerPasskey,
+  assertPasskey,
+} = useSignInPasskeyStep(
+  onLoginSuccess,
   !!pending &&
     pending.secondFactors.includes(StepUpMethod.WEBAUTHN) &&
     methods.value.length === 0,
@@ -202,12 +197,6 @@ const passkeyOwed = ref(
       pending.secondFactors.length === 0 &&
       pending.enrollableFactors.includes(StepUpMethod.WEBAUTHN)),
 );
-/**
- * The passkey the authenticator created, until the issuer answers its
- * finish: a finish without an answer is repeated with it.
- */
-let created: Uint8Array | null = null;
-
 /** The account has no factor yet and may enroll an authenticator first. */
 const enrolling = ref(
   !!pending &&
@@ -237,73 +226,6 @@ async function signedIn(result: MfaVerifyResult) {
   } else if (result.enrollableFactors.includes(StepUpMethod.WEBAUTHN)) {
     enrolling.value = false;
     passkeyOwed.value = true;
-  }
-}
-
-/** The message for a failed passkey step; a cancelled prompt says so. */
-function passkeyFailure(e: unknown, fallback: string): string {
-  return e instanceof PasskeyError && e.failure === "cancelled"
-    ? "The passkey request was cancelled or timed out"
-    : refusalMessage(e, fallback);
-}
-
-/**
- * Register the passkey the sign-in owes. It completes the sign-in when
- * nothing else is owed; when the passkey raised what the sign-in must prove,
- * the issuer asks for its assertion, which the next step gives.
- */
-async function registerPasskey() {
-  busy.value = true;
-  error.value = null;
-  try {
-    if (!created) {
-      const started = await webAuthnRegistrationStart(undefined, "sign-in");
-      created = await createPasskey(started.options);
-    }
-    const sessionId = await finishSignInPasskeyRegistration(created);
-    created = null;
-    await onLoginSuccess({ sessionId });
-  } catch (e) {
-    const refusal = rpcRefusal(e);
-    // The issuer answered: this attempt is over. Without an answer the
-    // finish may not have arrived, or its answer was lost: the same passkey
-    // is sent again, which the issuer registers once.
-    if (refusal) created = null;
-    if (refusal?.reasonCode === ErrorReason.STEP_UP_REQUIRED) {
-      assertionOwed.value = true;
-    } else {
-      error.value = passkeyFailure(e, "The passkey could not be added");
-    }
-  } finally {
-    busy.value = false;
-  }
-}
-
-/** Finish the same sign-in with an assertion of the passkey it registered. */
-async function assertPasskey() {
-  busy.value = true;
-  error.value = null;
-  try {
-    const started = await requestStepUp(StepUpMethod.WEBAUTHN, "pending");
-    if (
-      !started.challengeId ||
-      started.challenge.oneofKind !== "webauthnOptions"
-    ) {
-      throw new Error("The issuer sent no passkey challenge");
-    }
-    const assertion = await getPasskey(started.challenge.webauthnOptions);
-    // The session cookie arrives with the answer.
-    await completeStepUp(
-      StepUpMethod.WEBAUTHN,
-      started.challengeId,
-      { webauthnAssertion: assertion },
-      "pending",
-    );
-    await onLoginSuccess();
-  } catch (e) {
-    error.value = passkeyFailure(e, "The passkey was not accepted");
-  } finally {
-    busy.value = false;
   }
 }
 

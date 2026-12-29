@@ -78,6 +78,7 @@ export {
   getPasskey,
   passkeyAutofillAvailable,
   type PasskeyFailure,
+  type PasskeyCreation,
   type PasskeyRequest,
   base32,
   totpKeyUri,

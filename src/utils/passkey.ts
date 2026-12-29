@@ -78,13 +78,34 @@ function responseBytes(credential: Credential | null): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(credential.toJSON()));
 }
 
+/** What the user chose about the passkey to create. */
+export interface PasskeyCreation {
+  /**
+   * Where it is created: this device or an authenticator apart from it, such
+   * as a security key (WebAuthn Level 3 §5.4.5); the browser asks by default.
+   */
+  attachment?: "platform" | "cross-platform";
+}
+
 /**
  * Create a passkey from a registration start's `options`; resolves to the
  * response a registration finish takes.
  */
-export async function createPasskey(options: Uint8Array): Promise<Uint8Array> {
+export async function createPasskey(
+  options: Uint8Array,
+  { attachment }: PasskeyCreation = {},
+): Promise<Uint8Array> {
+  const issued = publicKeyOf<PublicKeyCredentialCreationOptionsJSON>(options);
   const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(
-    publicKeyOf<PublicKeyCredentialCreationOptionsJSON>(options),
+    attachment
+      ? {
+          ...issued,
+          authenticatorSelection: {
+            ...issued.authenticatorSelection,
+            authenticatorAttachment: attachment,
+          },
+        }
+      : issued,
   );
   let credential: Credential | null;
   try {

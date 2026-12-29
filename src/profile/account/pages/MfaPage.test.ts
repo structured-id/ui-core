@@ -27,7 +27,16 @@ class Refused extends Error {
 }
 
 // StepUpMethod: TOTP 1, WEBAUTHN 2, RECOVERY_CODE 3.
-vi.mock("../../index", () => ({
+// The passkey step is the real one, over the installation's calls.
+vi.mock("../../composables/useAuthApi", () => ({
+  webAuthnRegistrationStart: api.webAuthnRegistrationStart,
+  finishSignInPasskeyRegistration: api.finishSignInPasskeyRegistration,
+  requestStepUp: api.requestStepUp,
+  completeStepUp: api.completeStepUp,
+}));
+
+vi.mock("../../index", async () => ({
+  ...(await vi.importActual<object>("../../composables/useSignInPasskeyStep")),
   SidMfaChallenge: {
     name: "SidMfaChallenge",
     props: ["methods", "title", "subtitle"],
@@ -44,10 +53,6 @@ vi.mock("../../index", () => ({
   verifyRecoveryCode: api.verifyRecoveryCode,
   startTotpEnrollment: api.startTotpEnrollment,
   finishTotpEnrollment: api.finishTotpEnrollment,
-  webAuthnRegistrationStart: api.webAuthnRegistrationStart,
-  finishSignInPasskeyRegistration: api.finishSignInPasskeyRegistration,
-  requestStepUp: api.requestStepUp,
-  completeStepUp: api.completeStepUp,
   useLoginSuccess: () => ({ onLoginSuccess: api.onLoginSuccess }),
 }));
 
@@ -192,8 +197,11 @@ describe("MfaPage", () => {
       undefined,
       "sign-in",
     );
-    expect(api.createPasskey).toHaveBeenCalledWith("opts");
-    expect(api.finishSignInPasskeyRegistration).toHaveBeenCalledWith("created");
+    expect(api.createPasskey).toHaveBeenCalledWith("opts", {});
+    expect(api.finishSignInPasskeyRegistration).toHaveBeenCalledWith(
+      "created",
+      undefined,
+    );
     expect(api.onLoginSuccess).toHaveBeenCalledWith({ sessionId: "s" });
     expect(api.startTotpEnrollment).not.toHaveBeenCalled();
   });
@@ -217,14 +225,19 @@ describe("MfaPage", () => {
     api.completeStepUp.mockResolvedValue({});
     const w = mountPage();
 
+    // The browser asks for it by itself; a cancelled request leaves the
+    // button to ask again, never a second registration.
+    api.getPasskey.mockRejectedValueOnce(new Error("cancelled"));
     await w.find("[data-test=passkey-action]").trigger("click");
     await flushPromises();
+    expect(api.getPasskey).toHaveBeenCalledOnce();
     expect(api.onLoginSuccess).not.toHaveBeenCalled();
     expect(w.text()).toContain("Sign in with your passkey");
 
     await w.find("[data-test=passkey-action]").trigger("click");
     await flushPromises();
 
+    expect(api.webAuthnRegistrationStart).toHaveBeenCalledOnce();
     expect(api.requestStepUp).toHaveBeenCalledWith(2, "pending");
     expect(api.getPasskey).toHaveBeenCalledWith("assert");
     expect(api.completeStepUp).toHaveBeenCalledWith(
@@ -261,6 +274,7 @@ describe("MfaPage", () => {
     expect(api.finishSignInPasskeyRegistration).toHaveBeenCalledTimes(2);
     expect(api.finishSignInPasskeyRegistration).toHaveBeenLastCalledWith(
       "created",
+      undefined,
     );
     expect(api.onLoginSuccess).toHaveBeenCalledWith({ sessionId: "s" });
   });
