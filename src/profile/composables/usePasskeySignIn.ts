@@ -1,14 +1,20 @@
 /**
  * Passkey sign-in: the WebAuthn assertion ceremony at the issuer the sign-in
  * surface addresses, for the login the user typed or, with none, a
- * discoverable passkey that names its account itself. The finish request
- * gets the issuer's session like any other sign-in. The browser side uses
- * the browser's own JSON forms of the options and the response (WebAuthn
- * Level 3, 5.1.4), never a hand-built copy.
+ * discoverable passkey that names its account itself. The page offers the
+ * latter by itself in its login field's autofill, and either from a button.
+ * The finish request gets the issuer's session like any other sign-in. The
+ * browser side uses the browser's own JSON forms of the options and the
+ * response (WebAuthn Level 3, 5.1.4), never a hand-built copy.
  */
-import { ref } from "vue";
+import { getCurrentScope, onScopeDispose, ref } from "vue";
 import type { SessionId } from "@structured-id/ids";
-import { PasskeyError, getPasskey, refusalMessage } from "../../index";
+import {
+  PasskeyError,
+  getPasskey,
+  passkeyAutofillAvailable,
+  refusalMessage,
+} from "../../index";
 import {
   webAuthnAuthenticationFinish,
   webAuthnAuthenticationStart,
@@ -21,6 +27,20 @@ export interface PasskeySignIn {
   sessionId: SessionId;
   /** The second factor the sign-in still owes; null when it is complete. */
   pending: PendingSignIn | null;
+}
+
+/** How long the issuer keeps the challenge of a started ceremony. */
+const CHALLENGE_LIFE_MS = 5 * 60 * 1000;
+
+/**
+ * How long an offer waiting in the autofill is kept when the field is
+ * focused again; the last minute is left for the device's confirmation.
+ */
+const OFFER_FRESH_MS = CHALLENGE_LIFE_MS - 60 * 1000;
+
+async function finish(assertion: Uint8Array): Promise<PasskeySignIn> {
+  const finished = await webAuthnAuthenticationFinish(assertion);
+  return { sessionId: finished.sessionId, pending: finished.pending };
 }
 
 /**
@@ -42,16 +62,20 @@ export async function passkeyCeremony(
   const principal = login || undefined;
   return withCaptcha(async () => {
     const started = await webAuthnAuthenticationStart(principal);
-    const assertion = await getPasskey(started.options);
-    const finished = await webAuthnAuthenticationFinish(assertion);
-    return { sessionId: finished.sessionId, pending: finished.pending };
+    return finish(await getPasskey(started.options));
   }, captcha);
 }
 
 /** Options of {@link usePasskeySignIn}. */
 export interface PasskeySignInOptions {
-  /** Continues the sign-in: the page's ordinary success handler. */
-  onSuccess: (result: PasskeySignIn) => void | Promise<void>;
+  /**
+   * Continues the sign-in: the page's ordinary success handler. `login` is
+   * the one the ceremony was for, null when the passkey named its account.
+   */
+  onSuccess: (
+    result: PasskeySignIn,
+    login: string | null,
+  ) => void | Promise<void>;
   /** The ceremony; {@link passkeyCeremony} by default. */
   ceremony?: (
     login?: string | null,
@@ -61,29 +85,133 @@ export interface PasskeySignInOptions {
   captcha?: CaptchaOptions;
 }
 
+/** Whether the user or the page ended the request: there is nothing to tell. */
+function dismissed(e: unknown): boolean {
+  return (
+    e instanceof PasskeyError &&
+    (e.failure === "cancelled" || e.failure === "aborted")
+  );
+}
+
 /** Passkey sign-in for a page: `loading` while it runs, then `onSuccess`. */
 export function usePasskeySignIn(options: PasskeySignInOptions) {
   const loading = ref(false);
   const error = ref<string | null>(null);
 
-  /** Sign in with a passkey, for `login` when one was typed. */
-  async function signInWithPasskey(login?: string | null) {
+  /** The offer waiting in the autofill; one at a time. */
+  let offer: { stop: AbortController; since: number } | null = null;
+  /**
+   * Another way of signing in is under way, or signed in: no passkey is
+   * offered or asked for. The page disables that other way while `loading`.
+   */
+  const otherWay = ref(false);
+
+  /** End the waiting offer: it can no longer sign anyone in. */
+  function withdrawPasskeyOffer() {
+    offer?.stop.abort();
+    offer = null;
+  }
+
+  /** Continue with what `ceremony` signed in, or show why it was refused. */
+  async function complete(
+    login: string | null,
+    ceremony: () => Promise<PasskeySignIn>,
+  ) {
     loading.value = true;
     error.value = null;
     try {
-      await options.onSuccess(
-        await (options.ceremony ?? passkeyCeremony)(login, options.captcha),
-      );
+      await options.onSuccess(await ceremony(), login);
     } catch (e) {
       // A refusal by its reason; the server's message is never shown.
-      error.value =
-        e instanceof PasskeyError && e.failure === "cancelled"
-          ? "Request was cancelled or timed out"
-          : refusalMessage(e, "Sign-in failed");
+      if (!dismissed(e)) error.value = refusalMessage(e, "Sign-in failed");
     } finally {
       loading.value = false;
     }
   }
 
-  return { signInWithPasskey, loading, error };
+  /** Sign in with a passkey, for `login` when one was typed. */
+  async function signInWithPasskey(login?: string | null) {
+    if (loading.value || otherWay.value) return;
+    // The browser runs one request at a time, and the waiting one is not
+    // bound to this login.
+    withdrawPasskeyOffer();
+    await complete(login || null, () =>
+      (options.ceremony ?? passkeyCeremony)(login, options.captcha),
+    );
+  }
+
+  /**
+   * Offer the browser's passkeys in the login field's autofill
+   * (`autocomplete="username webauthn"`), without a prompt. Called when the
+   * form is ready and whenever its login field is focused: an offer still
+   * usable is kept, one that ended or whose challenge is about to expire is
+   * replaced. An offer that cannot be made leaves the page as it is, with
+   * its button.
+   */
+  async function offerPasskey() {
+    if (loading.value || otherWay.value) return;
+    if (offer && Date.now() - offer.since < OFFER_FRESH_MS) return;
+    withdrawPasskeyOffer();
+    const mine = { stop: new AbortController(), since: Date.now() };
+    offer = mine;
+    let assertion: Uint8Array;
+    try {
+      // The offer is kept: a browser without autofill is asked once.
+      if (!(await passkeyAutofillAvailable())) return;
+      const started = await webAuthnAuthenticationStart();
+      assertion = await getPasskey(started.options, {
+        conditional: true,
+        signal: mine.stop.signal,
+      });
+    } catch {
+      if (offer === mine) offer = null;
+      return;
+    }
+    // Withdrawn while the device confirmed: another way in took over.
+    if (offer !== mine) return;
+    offer = null;
+    // A field left focused keeps its offer past the challenge's life; the
+    // issuer would refuse that assertion.
+    let picked: Uint8Array | null =
+      Date.now() - mine.since < CHALLENGE_LIFE_MS ? assertion : null;
+    await complete(null, () =>
+      withCaptcha(async () => {
+        const first = picked;
+        picked = null;
+        // The challenge expired, or a CAPTCHA refusal spent it: ask again.
+        return finish(
+          first ??
+            (await getPasskey((await webAuthnAuthenticationStart()).options)),
+        );
+      }, options.captcha),
+    );
+  }
+
+  /**
+   * Run another way of signing in: the waiting offer ends before it, and is
+   * made again when it did not sign in.
+   */
+  async function withoutPasskeyOffer<T>(signIn: () => Promise<T>): Promise<T> {
+    const offered = offer !== null;
+    withdrawPasskeyOffer();
+    otherWay.value = true;
+    try {
+      return await signIn();
+    } catch (e) {
+      otherWay.value = false;
+      if (offered) void offerPasskey();
+      throw e;
+    }
+  }
+
+  if (getCurrentScope()) onScopeDispose(withdrawPasskeyOffer);
+
+  return {
+    signInWithPasskey,
+    offerPasskey,
+    withoutPasskeyOffer,
+    loading,
+    otherWay,
+    error,
+  };
 }

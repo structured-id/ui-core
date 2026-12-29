@@ -43,12 +43,16 @@
       :login-fn="loginPassingCaptcha"
       local-login
       :password-sign-in="offer.password"
+      :disable="passkeyLoading"
+      :remembered-logins="logins"
       :register-url="
         offer.registration
           ? withContinuation('/account/register', route.query)
           : undefined
       "
       @success="onLoginSuccess"
+      @forget-login="forget"
+      @identifier-focus="offerPasskeyIfServed"
     >
       <template #below-form="{ identifier }">
         <div
@@ -73,6 +77,7 @@
             class="full-width"
             :class="offer.password ? 'q-mt-md' : undefined"
             :loading="passkeyLoading"
+            :disable="otherWay"
             data-test="passkey"
             @click="signInWithPasskey(identifier)"
           />
@@ -101,7 +106,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
+import { computed, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { STEP_UP_PATH, withContinuation } from "../continuation";
 import {
@@ -110,6 +115,7 @@ import {
   useCaptchaWidget,
   useLoginSuccess,
   usePasskeySignIn,
+  useRememberedLogins,
   useSignInConnections,
   useSignInContext,
   useSignInOffer,
@@ -117,6 +123,7 @@ import {
 import CeremonyFrame from "../components/CeremonyFrame.vue";
 import SignInConnectionList from "../components/SignInConnectionList.vue";
 import { useAccountAuth } from "../config";
+import { accountSitePrefix } from "../surfaces";
 
 const route = useRoute();
 const router = useRouter();
@@ -126,13 +133,23 @@ const { login, prewarm } = useAccountAuth();
 // on this page, and the sign-in is made again once it is passed.
 const { captchaBox, captcha } = useCaptchaWidget();
 
-/** The password sign-in, passing a CAPTCHA the issuer asks for. */
+// The logins used on this installation's sign-in page in this browser.
+const { logins, used, forget } = useRememberedLogins(accountSitePrefix());
+
+/**
+ * The password sign-in, passing a CAPTCHA the issuer asks for. The waiting
+ * passkey offer ends before it.
+ */
 function loginPassingCaptcha(
   identifier: string,
   password: string,
   onStep?: (step: number) => void,
 ) {
-  return login(identifier, password, onStep, captcha);
+  return withoutPasskeyOffer(async () => {
+    const result = await login(identifier, password, onStep, captcha);
+    used(identifier, "password", result);
+    return result;
+  });
 }
 
 // Back to the authorization request the issuer sent the browser here for
@@ -197,9 +214,32 @@ const { offer, failed, load: loadOffer } = useSignInOffer();
 // account itself; it continues as any other sign-in.
 const {
   signInWithPasskey,
+  offerPasskey,
+  withoutPasskeyOffer,
   loading: passkeyLoading,
+  otherWay,
   error: passkeyError,
-} = usePasskeySignIn({ onSuccess: onLoginSuccess, captcha });
+} = usePasskeySignIn({
+  onSuccess: (result, login) => {
+    // A passkey that named its account itself leaves no login to suggest.
+    if (login) used(login, "passkey", result);
+    return onLoginSuccess(result);
+  },
+  captcha,
+});
+
+/** The sign-in form is shown and the installation offers passkeys in it. */
+const passkeyServed = computed(
+  () => localAdmitted.value && !context.value?.stepUp && !!offer.value?.passkey,
+);
+
+/** Offer the browser's passkeys in the login field. */
+function offerPasskeyIfServed() {
+  if (passkeyServed.value) void offerPasskey();
+}
+
+// As soon as the form is there, without waiting for the user.
+watch(passkeyServed, offerPasskeyIfServed, { flush: "post" });
 
 // The password client loads while the user types.
 onMounted(() => {

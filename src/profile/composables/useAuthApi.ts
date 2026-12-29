@@ -84,7 +84,7 @@ import { PasswordHistoryEvaluatorServiceClient } from "@structured-id/proto/sid/
 import { ErrorReason } from "@structured-id/proto/sid/v1/common/errors";
 import { authMeta } from "../auth";
 import {
-  endPendingSignIn,
+  completePendingSignIn,
   holdPendingSignIn,
   holdRemainingStep,
   pendingSignInMeta,
@@ -195,7 +195,7 @@ export type MfaVerifyResult = WithId<
 function mfaVerified(response: MfaVerifyResponse): MfaVerifyResult {
   const sessionId = optional(SessionId, response.sessionId);
   if (sessionId) {
-    endPendingSignIn();
+    completePendingSignIn();
   } else if (response.enrollableFactors.length > 0) {
     // The factor is spent; what remains is the enrollment the answer names.
     holdRemainingStep({
@@ -407,7 +407,7 @@ export async function finishSignInPasskeyRegistration(
     throw e;
   }
   const sessionId = required(SessionId, response.sessionId);
-  endPendingSignIn();
+  completePendingSignIn();
   return sessionId;
 }
 
@@ -889,7 +889,7 @@ export async function completeStepUp(
     { meta: stepUpMeta(by) },
   );
   if (by === "sign-in") endSignInStepUp();
-  if (by === "pending") endPendingSignIn();
+  if (by === "pending") completePendingSignIn();
   return response;
 }
 

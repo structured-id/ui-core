@@ -14,5 +14,6 @@ export * from "./useSignInOffer";
 export * from "./useSignInContext";
 export * from "./useRegistrationSettings";
 export * from "./usePasskeySignIn";
+export * from "./useRememberedLogins";
 export * from "./useCaptcha";
 export * from "./useConsentReview";

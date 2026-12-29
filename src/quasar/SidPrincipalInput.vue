@@ -152,9 +152,9 @@ function detectType(value: string): PrincipalType {
 
 const detectedType = computed(() => detectType(model.value));
 
-// Emit type changes
-watch(detectedType, (type) => {
-  emit("update:principalType", type);
+// The type of the value the field starts with too: a form may fill it in.
+watch(detectedType, (type) => emit("update:principalType", type), {
+  immediate: true,
 });
 
 function onInput(value: string | number | null) {

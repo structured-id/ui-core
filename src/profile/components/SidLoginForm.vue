@@ -33,15 +33,26 @@
         </div>
       </slot>
 
+      <sid-remembered-logins
+        :logins="rememberedLogins"
+        :chosen="identifier"
+        :disable="loading || disable"
+        @choose="identifier = $event"
+        @forget="forget"
+        @another="typeAnother"
+      />
+
       <q-form @submit.prevent="onSubmit" class="q-gutter-y-md">
         <sid-principal-input
+          ref="principalInput"
           v-model="identifier"
-          :disable="loading"
+          :disable="loading || disable"
           :label="identifierLabel"
           :types="principalTypes"
           :texts="principalTexts"
           :local-username="localLogin"
           data-test="principal"
+          @focus="$emit('identifier-focus')"
           @update:principal-type="principalType = $event"
           @update:valid="principalValid = $event"
         />
@@ -52,7 +63,7 @@
           :type="showPassword ? 'text' : 'password'"
           :label="passwordLabel"
           outlined
-          :disable="loading"
+          :disable="loading || disable"
           lazy-rules
           :rules="[(v: string) => !!v || passwordRequiredText]"
           data-test="password"
@@ -78,7 +89,7 @@
           color="primary"
           class="full-width"
           :loading="loading"
-          :disable="!principalValid || !password"
+          :disable="disable || !principalValid || !password"
           data-test="submit"
         />
       </q-form>
@@ -130,6 +141,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import type { LoginSuccessResult } from "../composables/useLoginSuccess";
+import type { RememberedLogin } from "../rememberedLogins";
+import SidRememberedLogins from "./SidRememberedLogins.vue";
 import {
   ALL_PRINCIPAL_TYPES,
   DEFAULT_PRINCIPAL_INPUT_TEXTS,
@@ -193,6 +206,13 @@ const props = withDefaults(
      * password notice.
      */
     passwordSignIn?: boolean;
+    /** Another sign-in runs beside the form: it takes and submits nothing. */
+    disable?: boolean;
+    /**
+     * The logins to suggest, the last used first (`useRememberedLogins`). A
+     * single one is filled in; another login can always be typed.
+     */
+    rememberedLogins?: RememberedLogin[];
     /** External login function — receives (identifier, password, stepCallback) */
     loginFn: (
       identifier: string,
@@ -211,6 +231,7 @@ const props = withDefaults(
     principalTexts: () => ({}),
     localLogin: false,
     passwordSignIn: true,
+    rememberedLogins: () => [],
     passwordLabel: "Password",
     passwordRequiredText: REQUIRED_FIELD_TEXT,
     showForgotPassword: true,
@@ -232,6 +253,10 @@ const emit = defineEmits<{
   success: [result: LoginSuccessResult & { expiresIn: number }];
   error: [error: Error];
   "forgot-password": [];
+  /** The login field was entered: the moment to offer what fills it in. */
+  "identifier-focus": [];
+  /** Forget this remembered login. */
+  "forget-login": [login: string];
 }>();
 
 const shownSubtitle = computed(
@@ -242,7 +267,9 @@ const shownSubtitle = computed(
     ),
 );
 
-const identifier = ref("");
+const [onlyLogin, ...otherLogins] = props.rememberedLogins;
+const identifier = ref(onlyLogin && !otherLogins.length ? onlyLogin.login : "");
+const principalInput = ref<{ focus: () => void } | null>(null);
 const principalType = ref<PrincipalType>("unknown");
 const principalValid = ref(false);
 const password = ref("");
@@ -260,6 +287,18 @@ const opaqueStepLabel = ref("");
  */
 const typedLogin = computed(() => identifier.value.trim() || null);
 
+/** Empty the field for a login that is not among the remembered ones. */
+function typeAnother() {
+  identifier.value = "";
+  principalInput.value?.focus();
+}
+
+/** Forget `login`; the field does not keep what the user just removed. */
+function forget(login: string) {
+  if (identifier.value === login) identifier.value = "";
+  emit("forget-login", login);
+}
+
 function setStep(step: number) {
   opaqueStep.value = step;
   opaqueStepLabel.value = props.opaqueStepLabels?.[step] || "";
@@ -268,7 +307,7 @@ function setStep(step: number) {
 async function onSubmit() {
   // Enter in the identifier field submits the form; without a password
   // sign-in there is nothing to submit.
-  if (!props.passwordSignIn) return;
+  if (!props.passwordSignIn || props.disable) return;
   loading.value = true;
   error.value = null;
   opaqueStep.value = 0;
