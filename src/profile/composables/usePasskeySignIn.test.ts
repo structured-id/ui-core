@@ -472,4 +472,35 @@ describe("the passkey offer in the login field", () => {
     );
     expect(page.onSuccess).toHaveBeenCalledOnce();
   });
+
+  // What is tested: a page that names its own issuer has the offer and the
+  // button both run there, and its refusals told in its own words.
+  // Bug prevented: the offer starting at the installation's service while the
+  // button signs in at the page's own.
+  it("runs at the issuer the page names", async () => {
+    const issuer = {
+      start: vi.fn().mockResolvedValue({ options: serverOptions }),
+      finish: vi.fn().mockResolvedValue({ sessionId: SESSION, pending: null }),
+    };
+    const onSuccess = vi.fn();
+    const page = usePasskeySignIn({
+      onSuccess,
+      issuer,
+      refusalText: (e) => `Refused: ${(e as Error).message}`,
+    });
+    void page.offerPasskey();
+    await flushPromises();
+    waiting[0]!.pick(assertion);
+    await flushPromises();
+    await page.signInWithPasskey("alice");
+    expect(issuer.start.mock.calls).toEqual([[], ["alice"]]);
+    expect(issuer.finish.mock.calls).toEqual([[assertion], [assertion]]);
+    expect(onSuccess).toHaveBeenCalledTimes(2);
+
+    issuer.finish.mockRejectedValue(new Error("not here"));
+    await page.signInWithPasskey();
+    expect(page.error.value).toBe("Refused: not here");
+    expect(webAuthnAuthenticationStart).not.toHaveBeenCalled();
+    expect(webAuthnAuthenticationFinish).not.toHaveBeenCalled();
+  });
 });
