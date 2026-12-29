@@ -398,6 +398,28 @@ describe("the passkey offer in the login field", () => {
     expect(waiting).toHaveLength(2);
   });
 
+  // What is tested: while another way of signing in runs the passkey button
+  // starts nothing, and works again once that one failed.
+  // Bug prevented: two sign-ins finishing side by side, the page continuing
+  // with whichever account came last.
+  it("starts no passkey sign-in while another one runs", async () => {
+    const page = await offered();
+    vi.mocked(webAuthnAuthenticationStart).mockClear();
+    let refuse!: (e: Error) => void;
+    const password = page.withoutPasskeyOffer(
+      () => new Promise((_, reject) => (refuse = reject)),
+    );
+    expect(page.otherWay.value).toBe(true);
+    await page.signInWithPasskey("alice");
+    expect(webAuthnAuthenticationStart).not.toHaveBeenCalled();
+
+    refuse(new Error("wrong"));
+    await expect(password).rejects.toThrow("wrong");
+    expect(page.otherWay.value).toBe(false);
+    await page.signInWithPasskey("alice");
+    expect(page.onSuccess).toHaveBeenCalledOnce();
+  });
+
   // What is tested: a sign-in that failed gives the offer back.
   // Bug prevented: a mistyped password leaving the page without its passkeys.
   it("is made again after another sign-in failed", async () => {

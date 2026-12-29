@@ -183,6 +183,25 @@ describe("SidLoginForm", () => {
     expect(mountLogin().text()).toContain("Forgot password?");
   });
 
+  // What is tested: while the page signs in another way the filled form
+  // submits nothing, by its button or by Enter.
+  // Bug prevented: a password sign-in racing a passkey one that is being
+  // finished, the page continuing with whichever account came last.
+  it("submits nothing while another sign-in runs", async () => {
+    loginFn.mockClear();
+    const w = mountLogin();
+    const [principal, password] = w.findAll("input");
+    await principal.setValue("alice");
+    await password.setValue("secret");
+    await w.setProps({ disable: true });
+    expect(w.find("button").attributes("disabled")).toBeDefined();
+    await w.find("form").trigger("submit");
+    expect(loginFn).not.toHaveBeenCalled();
+    await w.setProps({ disable: false });
+    await w.find("form").trigger("submit");
+    expect(loginFn).toHaveBeenCalledOnce();
+  });
+
   // Fewer than three characters are nobody yet: the form cannot sign in
   // with them, so its button stays disabled until a third is typed.
   it("cannot sign in with fewer than three characters", async () => {
@@ -270,6 +289,28 @@ describe("SidLoginForm", () => {
       await two.find('[data-test="another-login"]').trigger("click");
       expect(typed(two)).toBe("");
       expect(two.emitted("identifier-focus")).toHaveLength(1);
+    });
+
+    // What is tested: a filled-in assigned local username is submitted as it
+    // is, without being edited.
+    // Bug prevented: "devauth-admin" judged by the global username rules
+    // because the form never learned the type of a login nobody typed.
+    it("signs in with a filled-in local username unchanged", async () => {
+      loginFn.mockClear();
+      const w = mount(SidLoginForm, {
+        props: {
+          loginFn,
+          localLogin: true,
+          rememberedLogins: [{ login: "devauth-admin" }],
+        },
+        global: { stubs },
+      });
+      await w.findAll("input")[1]!.setValue("secret");
+      await w.find("form").trigger("submit");
+      expect(loginFn.mock.calls[0]?.slice(0, 2)).toEqual([
+        "devauth-admin",
+        "secret",
+      ]);
     });
 
     // What is tested: forgetting reports the login, empties the field that

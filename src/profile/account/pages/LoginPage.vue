@@ -43,6 +43,7 @@
       :login-fn="loginPassingCaptcha"
       local-login
       :password-sign-in="offer.password"
+      :disable="passkeyLoading"
       :remembered-logins="logins"
       :register-url="
         offer.registration
@@ -76,6 +77,7 @@
             class="full-width"
             :class="offer.password ? 'q-mt-md' : undefined"
             :loading="passkeyLoading"
+            :disable="otherWay"
             data-test="passkey"
             @click="signInWithPasskey(identifier)"
           />
@@ -215,6 +217,7 @@ const {
   offerPasskey,
   withoutPasskeyOffer,
   loading: passkeyLoading,
+  otherWay,
   error: passkeyError,
 } = usePasskeySignIn({
   onSuccess: (result, login) => {

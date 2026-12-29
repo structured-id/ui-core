@@ -100,8 +100,11 @@ export function usePasskeySignIn(options: PasskeySignInOptions) {
 
   /** The offer waiting in the autofill; one at a time. */
   let offer: { stop: AbortController; since: number } | null = null;
-  /** Another way of signing in is under way, or signed in: nothing is offered. */
-  let otherWay = false;
+  /**
+   * Another way of signing in is under way, or signed in: no passkey is
+   * offered or asked for. The page disables that other way while `loading`.
+   */
+  const otherWay = ref(false);
 
   /** End the waiting offer: it can no longer sign anyone in. */
   function withdrawPasskeyOffer() {
@@ -128,6 +131,7 @@ export function usePasskeySignIn(options: PasskeySignInOptions) {
 
   /** Sign in with a passkey, for `login` when one was typed. */
   async function signInWithPasskey(login?: string | null) {
+    if (loading.value || otherWay.value) return;
     // The browser runs one request at a time, and the waiting one is not
     // bound to this login.
     withdrawPasskeyOffer();
@@ -145,7 +149,7 @@ export function usePasskeySignIn(options: PasskeySignInOptions) {
    * its button.
    */
   async function offerPasskey() {
-    if (loading.value || otherWay) return;
+    if (loading.value || otherWay.value) return;
     if (offer && Date.now() - offer.since < OFFER_FRESH_MS) return;
     withdrawPasskeyOffer();
     const mine = { stop: new AbortController(), since: Date.now() };
@@ -190,11 +194,11 @@ export function usePasskeySignIn(options: PasskeySignInOptions) {
   async function withoutPasskeyOffer<T>(signIn: () => Promise<T>): Promise<T> {
     const offered = offer !== null;
     withdrawPasskeyOffer();
-    otherWay = true;
+    otherWay.value = true;
     try {
       return await signIn();
     } catch (e) {
-      otherWay = false;
+      otherWay.value = false;
       if (offered) void offerPasskey();
       throw e;
     }
@@ -207,6 +211,7 @@ export function usePasskeySignIn(options: PasskeySignInOptions) {
     offerPasskey,
     withoutPasskeyOffer,
     loading,
+    otherWay,
     error,
   };
 }

@@ -36,7 +36,7 @@
       <sid-remembered-logins
         :logins="rememberedLogins"
         :chosen="identifier"
-        :disable="loading"
+        :disable="loading || disable"
         @choose="identifier = $event"
         @forget="forget"
         @another="typeAnother"
@@ -46,7 +46,7 @@
         <sid-principal-input
           ref="principalInput"
           v-model="identifier"
-          :disable="loading"
+          :disable="loading || disable"
           :label="identifierLabel"
           :types="principalTypes"
           :texts="principalTexts"
@@ -63,7 +63,7 @@
           :type="showPassword ? 'text' : 'password'"
           :label="passwordLabel"
           outlined
-          :disable="loading"
+          :disable="loading || disable"
           lazy-rules
           :rules="[(v: string) => !!v || passwordRequiredText]"
           data-test="password"
@@ -89,7 +89,7 @@
           color="primary"
           class="full-width"
           :loading="loading"
-          :disable="!principalValid || !password"
+          :disable="disable || !principalValid || !password"
           data-test="submit"
         />
       </q-form>
@@ -206,6 +206,8 @@ const props = withDefaults(
      * password notice.
      */
     passwordSignIn?: boolean;
+    /** Another sign-in runs beside the form: it takes and submits nothing. */
+    disable?: boolean;
     /**
      * The logins to suggest, the last used first (`useRememberedLogins`). A
      * single one is filled in; another login can always be typed.
@@ -305,7 +307,7 @@ function setStep(step: number) {
 async function onSubmit() {
   // Enter in the identifier field submits the form; without a password
   // sign-in there is nothing to submit.
-  if (!props.passwordSignIn) return;
+  if (!props.passwordSignIn || props.disable) return;
   loading.value = true;
   error.value = null;
   opaqueStep.value = 0;

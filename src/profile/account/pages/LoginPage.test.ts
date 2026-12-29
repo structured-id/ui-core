@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { ref } from "vue";
+import { ref, type Ref } from "vue";
 
 interface Offer {
   registration: boolean;
@@ -26,6 +26,9 @@ const page = vi.hoisted(() => ({
   onLoginSuccess: vi.fn(),
   offerPasskey: vi.fn(),
   withoutPasskeyOffer: vi.fn(),
+  // Which sign-in runs: the passkey's or another.
+  passkeyLoading: undefined as unknown as Ref<boolean>,
+  otherWay: undefined as unknown as Ref<boolean>,
   // The logins the page suggests, and where it keeps them.
   remembered: [] as { login: string }[],
   authority: undefined as unknown,
@@ -60,6 +63,7 @@ vi.mock("../../index", () => ({
       "passwordSignIn",
       "subtitle",
       "rememberedLogins",
+      "disable",
     ],
     emits: ["success", "forget-login", "identifier-focus"],
     // The slot gets the login typed, as the real form gives it.
@@ -86,7 +90,8 @@ vi.mock("../../index", () => ({
       withoutPasskeyOffer: page.withoutPasskeyOffer.mockImplementation(
         (signIn: () => unknown) => signIn(),
       ),
-      loading: ref(false),
+      loading: page.passkeyLoading,
+      otherWay: page.otherWay,
       error: ref<string | null>(null),
     };
   },
@@ -199,6 +204,8 @@ beforeEach(() => {
   page.context = { ...CONFIRMED };
   page.contextRd.length = 0;
   page.remembered = [];
+  page.passkeyLoading = ref(false);
+  page.otherWay = ref(false);
 });
 
 describe("the request the sign-in page completes", () => {
@@ -415,6 +422,28 @@ describe("the passkeys the page offers by itself", () => {
     expect(page.offerPasskey).toHaveBeenCalledOnce();
     w.findComponent({ name: "SidLoginForm" }).vm.$emit("identifier-focus");
     expect(page.offerPasskey).toHaveBeenCalledTimes(2);
+  });
+
+  // What is tested: the password form and the passkey button each wait while
+  // the other signs in.
+  // Bug prevented: both finishing, the page continuing with whichever
+  // account came last.
+  it("runs one sign-in at a time", async () => {
+    const w = await shown();
+    const form = w.findComponent({ name: "SidLoginForm" });
+    const passkey = w
+      .findAllComponents({ name: "QBtn" })
+      .find((b) => b.attributes("data-test") === "passkey")!;
+    expect(form.props("disable")).toBe(false);
+    expect(passkey.props("disable")).toBe(false);
+    page.passkeyLoading.value = true;
+    await flushPromises();
+    expect(form.props("disable")).toBe(true);
+    page.passkeyLoading.value = false;
+    page.otherWay.value = true;
+    await flushPromises();
+    expect(form.props("disable")).toBe(false);
+    expect(passkey.props("disable")).toBe(true);
   });
 
   // What is tested: nothing is offered without the method, without the
