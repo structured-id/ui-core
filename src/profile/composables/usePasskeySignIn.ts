@@ -16,11 +16,16 @@ import {
   refusalMessage,
 } from "../../index";
 import {
+  verifyCaptcha,
   webAuthnAuthenticationFinish,
   webAuthnAuthenticationStart,
 } from "./useAuthApi";
 import type { PendingSignIn } from "../pendingSignIn";
-import { withCaptcha, type CaptchaOptions } from "./useCaptcha";
+import {
+  withCaptcha,
+  type CaptchaOptions,
+  type CaptchaVerifier,
+} from "./useCaptcha";
 
 /** What the finished ceremony gives the caller. */
 export interface PasskeySignIn {
@@ -38,10 +43,31 @@ const CHALLENGE_LIFE_MS = 5 * 60 * 1000;
  */
 const OFFER_FRESH_MS = CHALLENGE_LIFE_MS - 60 * 1000;
 
-async function finish(assertion: Uint8Array): Promise<PasskeySignIn> {
-  const finished = await webAuthnAuthenticationFinish(assertion);
-  return { sessionId: finished.sessionId, pending: finished.pending };
+/** The issuer's side of the ceremony. */
+export interface PasskeyIssuer {
+  /**
+   * A new challenge with the browser's options: for `login` as typed, or for
+   * a passkey that names its account itself.
+   */
+  start: (login?: string) => Promise<{ options: Uint8Array }>;
+  /**
+   * Verify the assertion that signs a challenge of `start`; carries the
+   * metadata of `spendCaptchaPass`, the pass of a CAPTCHA solved for it.
+   */
+  finish: (assertion: Uint8Array) => Promise<PasskeySignIn>;
+  /** Exchange a CAPTCHA this issuer asked for, solved, for its pass. */
+  verifyCaptcha: CaptchaVerifier;
 }
+
+/** The installation's own sign-in service. */
+const installation: PasskeyIssuer = {
+  start: webAuthnAuthenticationStart,
+  async finish(assertion) {
+    const finished = await webAuthnAuthenticationFinish(assertion);
+    return { sessionId: finished.sessionId, pending: finished.pending };
+  },
+  verifyCaptcha,
+};
 
 /**
  * Run the whole ceremony: challenge, the device's assertion, verification.
@@ -58,12 +84,16 @@ async function finish(assertion: Uint8Array): Promise<PasskeySignIn> {
 export async function passkeyCeremony(
   login?: string | null,
   captcha?: CaptchaOptions,
+  issuer: PasskeyIssuer = installation,
 ): Promise<PasskeySignIn> {
   const principal = login || undefined;
-  return withCaptcha(async () => {
-    const started = await webAuthnAuthenticationStart(principal);
-    return finish(await getPasskey(started.options));
-  }, captcha);
+  return withCaptcha(
+    async () => {
+      const started = await issuer.start(principal);
+      return issuer.finish(await getPasskey(started.options));
+    },
+    { ...captcha, verify: issuer.verifyCaptcha },
+  );
 }
 
 /** Options of {@link usePasskeySignIn}. */
@@ -76,7 +106,14 @@ export interface PasskeySignInOptions {
     result: PasskeySignIn,
     login: string | null,
   ) => void | Promise<void>;
-  /** The ceremony; {@link passkeyCeremony} by default. */
+  /**
+   * Where the ceremonies run, the offer's and the button's; the
+   * installation's own sign-in service by default.
+   */
+  issuer?: PasskeyIssuer;
+  /** The text shown for a refused sign-in; by its reason by default. */
+  refusalText?: (error: unknown) => string;
+  /** The button's ceremony; {@link passkeyCeremony} by default. */
   ceremony?: (
     login?: string | null,
     captcha?: CaptchaOptions,
@@ -95,6 +132,10 @@ function dismissed(e: unknown): boolean {
 
 /** Passkey sign-in for a page: `loading` while it runs, then `onSuccess`. */
 export function usePasskeySignIn(options: PasskeySignInOptions) {
+  const issuer = options.issuer ?? installation;
+  // The server's message is never shown.
+  const refusalText =
+    options.refusalText ?? ((e) => refusalMessage(e, "Sign-in failed"));
   const loading = ref(false);
   const error = ref<string | null>(null);
 
@@ -122,8 +163,7 @@ export function usePasskeySignIn(options: PasskeySignInOptions) {
     try {
       await options.onSuccess(await ceremony(), login);
     } catch (e) {
-      // A refusal by its reason; the server's message is never shown.
-      if (!dismissed(e)) error.value = refusalMessage(e, "Sign-in failed");
+      if (!dismissed(e)) error.value = refusalText(e);
     } finally {
       loading.value = false;
     }
@@ -136,7 +176,9 @@ export function usePasskeySignIn(options: PasskeySignInOptions) {
     // bound to this login.
     withdrawPasskeyOffer();
     await complete(login || null, () =>
-      (options.ceremony ?? passkeyCeremony)(login, options.captcha),
+      options.ceremony
+        ? options.ceremony(login, options.captcha)
+        : passkeyCeremony(login, options.captcha, issuer),
     );
   }
 
@@ -158,7 +200,7 @@ export function usePasskeySignIn(options: PasskeySignInOptions) {
     try {
       // The offer is kept: a browser without autofill is asked once.
       if (!(await passkeyAutofillAvailable())) return;
-      const started = await webAuthnAuthenticationStart();
+      const started = await issuer.start();
       assertion = await getPasskey(started.options, {
         conditional: true,
         signal: mine.stop.signal,
@@ -175,15 +217,17 @@ export function usePasskeySignIn(options: PasskeySignInOptions) {
     let picked: Uint8Array | null =
       Date.now() - mine.since < CHALLENGE_LIFE_MS ? assertion : null;
     await complete(null, () =>
-      withCaptcha(async () => {
-        const first = picked;
-        picked = null;
-        // The challenge expired, or a CAPTCHA refusal spent it: ask again.
-        return finish(
-          first ??
-            (await getPasskey((await webAuthnAuthenticationStart()).options)),
-        );
-      }, options.captcha),
+      withCaptcha(
+        async () => {
+          const first = picked;
+          picked = null;
+          // The challenge expired, or a CAPTCHA refusal spent it: ask again.
+          return issuer.finish(
+            first ?? (await getPasskey((await issuer.start()).options)),
+          );
+        },
+        { ...options.captcha, verify: issuer.verifyCaptcha },
+      ),
     );
   }
 
