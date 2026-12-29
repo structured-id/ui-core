@@ -74,6 +74,7 @@ import {
   type VerifyEmailRegistrationResponse,
   type PasskeyRegistrationStartResponse,
   type PasskeyRegistrationFinishResponse,
+  type SignInContext,
 } from "@structured-id/proto/sid/v1/authn/auth";
 import type {
   PasswordHistoryContext,
@@ -88,6 +89,7 @@ import {
   holdPendingSignIn,
   holdRemainingStep,
   pendingSignInMeta,
+  type FirstFactorAnswer,
   type PendingSignIn,
 } from "../pendingSignIn";
 import { rpcRefusal } from "../../utils/rpcRefusal";
@@ -775,16 +777,43 @@ export interface SignInContextAnswer {
   issuer: string;
   /** The requesting client's display name; empty when it has none. */
   clientName: string;
-  /**
-   * The step-up of the browser's live session at that issuer, or the
-   * completion of a sign-in pending there for this request; both are
-   * completed with the offered methods under the offered CSRF token.
-   */
+  /** The step-up of the browser's live session at that issuer. */
   stepUp?: StepUpOfferAnswer;
+  /**
+   * The sign-in pending there for this request: the factors that complete
+   * it, or the registration it owes. No session stands yet, so it is
+   * completed as any pending sign-in is, never stepped up.
+   */
+  pending?: FirstFactorAnswer;
   /** The issuer admits its local sign-in for this request now. */
   local: boolean;
   /** The issuer admits its federated entry for this request now. */
   federation: boolean;
+}
+
+/**
+ * What the issuer offers the browser in `context`: the step-up of its live
+ * session and the completion of its pending sign-in, each as its own page
+ * takes it.
+ */
+export function signInOffers({
+  stepUp,
+  pendingSignIn,
+}: Pick<SignInContext, "stepUp" | "pendingSignIn">): Pick<
+  SignInContextAnswer,
+  "stepUp" | "pending"
+> {
+  return {
+    stepUp: stepUp && {
+      allowedMethods: stepUp.allowedMethods,
+      browserCsrf: stepUp.browserCsrf,
+    },
+    pending: pendingSignIn && {
+      secondFactors: pendingSignIn.allowedMethods,
+      enrollableFactors: pendingSignIn.enrollableFactors,
+      browserCsrf: pendingSignIn.browserCsrf,
+    },
+  };
 }
 
 /**
@@ -798,14 +827,10 @@ export async function readSignInContext(
   continuation: string,
 ): Promise<SignInContextAnswer> {
   const { response } = await client().getSignInContext({ continuation });
-  const offer = response.stepUp ?? response.pendingSignIn;
   return {
     issuer: response.issuer,
     clientName: response.clientName,
-    stepUp: offer && {
-      allowedMethods: offer.allowedMethods,
-      browserCsrf: offer.browserCsrf,
-    },
+    ...signInOffers(response),
     local: response.admittedBranches.includes(SignInBranch.LOCAL),
     federation: response.admittedBranches.includes(SignInBranch.FEDERATION),
   };

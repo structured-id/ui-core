@@ -9,11 +9,13 @@
  * The answer names the requesting client, the branches the issuer admits for
  * this request, and a step-up when the browser's live session at that issuer
  * falls short of what the request requires: the page then steps that session
- * up instead of starting a new sign-in.
+ * up instead of starting a new sign-in. A sign-in pending at the issuer for
+ * the request goes on to the second-factor page with what it still owes.
  */
 import { ref } from "vue";
 import { rpcReason } from "../../utils/rpcRefusal";
 import { readSignInContext, type SignInContextAnswer } from "./useAuthApi";
+import { holdPendingSignIn } from "../pendingSignIn";
 import { holdSignInStepUp } from "../signInStepUp";
 
 /** Where the page stands with its continuation. */
@@ -46,9 +48,10 @@ function refusesTheContinuation(e: unknown): boolean {
 /**
  * The sign-in page's confirmed request. `rd` gives the page's continuation
  * as it arrived; `load` reads it when the page opens and on a retry. A
- * step-up the issuer offers is held for the step-up page with its CSRF
- * token; an answer without one leaves an earlier offer in place, so a
- * step-up whose answer was lost is repeated with the same token.
+ * step-up the issuer offers is held for the step-up page, a sign-in pending
+ * there for the second-factor page, each with its CSRF token; an answer
+ * without one leaves an earlier record in place, so a completion whose
+ * answer was lost is repeated with the same token.
  */
 export function useSignInContext(
   rd: () => unknown,
@@ -68,6 +71,7 @@ export function useSignInContext(
     try {
       const answer = await read(continuation);
       if (answer.stepUp) holdSignInStepUp(answer.stepUp);
+      if (answer.pending) holdPendingSignIn(answer.pending);
       context.value = answer;
       state.value = "confirmed";
     } catch (e) {

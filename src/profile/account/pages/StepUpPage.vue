@@ -39,13 +39,13 @@ import {
   SidMfaChallenge,
   StepUpMethod,
   completeStepUp,
+  factorStepFailure,
   passkeyStepFailure,
   signInStepUp,
   useLoginSuccess,
   usePasskeyStepUp,
   type MfaMethod,
 } from "../../index";
-import { refusalMessage } from "../../../index";
 import { withContinuation } from "../continuation";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
 
@@ -104,7 +104,9 @@ async function verify(
     challenge.value?.setSuccess();
     await onLoginSuccess();
   } catch (e) {
-    challenge.value?.setError(refusalMessage(e, "The code was not accepted"));
+    challenge.value?.setError(
+      factorStepFailure(e, "The code was not accepted"),
+    );
   } finally {
     challenge.value?.setLoading(false);
   }

@@ -109,6 +109,7 @@
       title="Second factor"
       subtitle="Confirm it is you to finish signing in"
       :methods="methods"
+      @select-method="onSelect"
       @submit-totp="verify(verifyTotp, $event)"
       @submit-recovery="verify(verifyRecoveryCode, $event)"
     />
@@ -121,6 +122,7 @@ import { useRoute } from "vue-router";
 import { StepUpMethod } from "@structured-id/proto/sid/v1/authn/auth";
 import {
   SidMfaChallenge,
+  factorStepFailure,
   finishTotpEnrollment,
   pendingSignIn,
   startTotpEnrollment,
@@ -148,13 +150,20 @@ const { onLoginSuccess } = useLoginSuccess("/account", {
 
 /** The factors this page completes a sign-in with, of those the account has. */
 const OFFERED: Partial<Record<StepUpMethod, MfaMethod>> = {
+  [StepUpMethod.WEBAUTHN]: {
+    type: "webauthn",
+    icon: "sym_o_passkey",
+    label: "Passkey or security key",
+    description: "Use the passkey of this account",
+    color: "positive",
+    recommended: true,
+  },
   [StepUpMethod.TOTP]: {
     type: "totp",
     icon: "sym_o_timer",
     label: "Authenticator app",
     description: "Enter the code your app shows",
     color: "primary",
-    recommended: true,
   },
   [StepUpMethod.RECOVERY_CODE]: {
     type: "recovery",
@@ -171,8 +180,9 @@ const methods = computed<MfaMethod[]>(() =>
 
 /**
  * The passkey the sign-in completes with. It owes the assertion alone when
- * the pending record names the passkey as its step (registered earlier in
- * this sign-in, or the account's) and no code on this page completes it.
+ * the pending record names the passkey as its one step (registered earlier
+ * in this sign-in, or the account's); beside a code it is one of the factors
+ * to choose from.
  */
 const {
   assertionOwed,
@@ -182,9 +192,8 @@ const {
   assertPasskey,
 } = useSignInPasskeyStep(
   onLoginSuccess,
-  !!pending &&
-    pending.secondFactors.includes(StepUpMethod.WEBAUTHN) &&
-    methods.value.length === 0,
+  methods.value.length > 0 &&
+    methods.value.every((method) => method.type === "webauthn"),
 );
 /**
  * The sign-in owes a passkey step: the registration its policy requires of
@@ -240,9 +249,24 @@ async function verify(
     challenge.value?.setSuccess();
     await signedIn(result);
   } catch (e) {
-    challenge.value?.setError(refusalMessage(e, "The code was not accepted"));
+    challenge.value?.setError(
+      factorStepFailure(e, "The code was not accepted"),
+    );
   } finally {
     challenge.value?.setLoading(false);
+  }
+}
+
+/** A passkey runs its ceremony as soon as it is chosen. */
+async function onSelect(method: string) {
+  if (method !== "webauthn") return;
+  challenge.value?.setLoading(true);
+  await assertPasskey();
+  challenge.value?.setLoading(false);
+  // Back to the offered factors: the user retries or picks another.
+  if (passkeyError.value) {
+    challenge.value?.reset();
+    challenge.value?.setError(passkeyError.value);
   }
 }
 
@@ -274,7 +298,7 @@ async function finishEnrollment() {
     }
     await signedIn(await verifyTotp(code.value));
   } catch (e) {
-    error.value = refusalMessage(e, "The code was not accepted");
+    error.value = factorStepFailure(e, "The code was not accepted");
   } finally {
     busy.value = false;
   }
