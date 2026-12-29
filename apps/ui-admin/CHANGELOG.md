@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.18.0...ui-admin-v0.19.0) (2026-12-29)
+
+
+### Features
+
+* **ui-admin:** declare the organization's own applications ([#309](https://github.com/structured-id/ui-core/issues/309)) ([77e34fb](https://github.com/structured-id/ui-core/commit/77e34fb044a71d2410aeb41e6345395b8ebfc388)), refs [#308](https://github.com/structured-id/ui-core/issues/308)
+
 ## [0.18.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.17.1...ui-admin-v0.18.0) (2026-12-27)
 
 
