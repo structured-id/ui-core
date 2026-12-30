@@ -120,6 +120,7 @@
 import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { StepUpMethod } from "@structured-id/proto/sid/v1/authn/auth";
+import { base32, otpauthUri } from "@structured-id/proto/totp";
 import {
   SidMfaChallenge,
   factorStepFailure,
@@ -133,7 +134,7 @@ import {
   type MfaMethod,
   type MfaVerifyResult,
 } from "../../index";
-import { base32, refusalMessage, totpKeyUri } from "../../../index";
+import { refusalMessage } from "../../../index";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
 import { withContinuation } from "../continuation";
 
@@ -273,7 +274,7 @@ async function onSelect(method: string) {
 async function beginEnrollment() {
   try {
     const started = await startTotpEnrollment("sign-in");
-    keyUri.value = totpKeyUri(started);
+    keyUri.value = otpauthUri(started);
     secret.value = base32(started.sharedSecret);
   } catch (e) {
     error.value = refusalMessage(e, "The authenticator cannot be set up");

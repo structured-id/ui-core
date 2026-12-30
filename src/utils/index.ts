@@ -29,7 +29,7 @@ export {
   type PasskeyRequest,
 } from "./passkey";
 
-export { base32, totpKeyUri } from "./totp";
+export { base32, otpauthUri as totpKeyUri } from "@structured-id/proto/totp";
 
 export {
   MIN_LEAVES,
