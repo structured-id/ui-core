@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.1](https://github.com/structured-id/ui-core/compare/ui-admin-v0.21.0...ui-admin-v0.21.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **ui:** read typed event and site identifiers ([#340](https://github.com/structured-id/ui-core/issues/340)) ([ca2799c](https://github.com/structured-id/ui-core/commit/ca2799c5b7e17ed369d5c76ff53e34520eb9a2ff)), refs [#339](https://github.com/structured-id/ui-core/issues/339)
+
 ## [0.21.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.20.1...ui-admin-v0.21.0) (2026-12-30)
 
 
