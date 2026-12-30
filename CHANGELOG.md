@@ -17,6 +17,19 @@ subjectId, and PrincipalSubjectType is gone.
 
 * password ceremonies on the ZKPP client as a major release ([5ba1e7b](https://github.com/structured-id/ui-core/commit/5ba1e7bac6d8ba42a6a7ad97e890639c24694f13))
 
+## [4.39.0](https://github.com/structured-id/ui-core/compare/v4.38.0...v4.39.0) (2026-12-30)
+
+
+### Features
+
+* **profile:** show the authenticator QR code at sign-in ([#347](https://github.com/structured-id/ui-core/issues/347)) ([6375f94](https://github.com/structured-id/ui-core/commit/6375f94d91e87a5df085c64b120059d9618834cf)), refs [#346](https://github.com/structured-id/ui-core/issues/346)
+
+
+### Bug Fixes
+
+* **profile:** percent-encode the authenticator key URI ([#345](https://github.com/structured-id/ui-core/issues/345)) ([6d4dd6e](https://github.com/structured-id/ui-core/commit/6d4dd6e4ca6bcfac58e3cb67e5842617526b29c5)), refs [#341](https://github.com/structured-id/ui-core/issues/341)
+* **ui:** read typed event and site identifiers ([#340](https://github.com/structured-id/ui-core/issues/340)) ([ca2799c](https://github.com/structured-id/ui-core/commit/ca2799c5b7e17ed369d5c76ff53e34520eb9a2ff)), refs [#339](https://github.com/structured-id/ui-core/issues/339)
+
 ## [4.38.0](https://github.com/structured-id/ui-core/compare/v4.37.2...v4.38.0) (2026-12-30)
 
 
