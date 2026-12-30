@@ -69,6 +69,7 @@ export {
   minLength,
   maxLength,
   isRequired,
+  formatAddress,
   formatDate,
   formatRelativeTime,
   truncate,

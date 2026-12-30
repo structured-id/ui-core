@@ -8,7 +8,8 @@ const mocks = vi.hoisted(() => ({
   listSessions: vi.fn().mockResolvedValue({ response: { sessions: [] } }),
 }));
 
-vi.mock("@structured-id/ui-core", () => ({
+vi.mock("@structured-id/ui-core", async (original) => ({
+  ...(await original<typeof import("@structured-id/ui-core")>()),
   getAccountTransport: () => ({}),
 }));
 
@@ -52,7 +53,7 @@ async function mountAt(userId: string) {
   });
   await router.push(`/admin/users/${userId}`);
   await router.isReady();
-  mount(UserDetailPage, {
+  const page = mount(UserDetailPage, {
     global: {
       plugins: [pinia, router],
       stubs: quasarStubs,
@@ -60,7 +61,7 @@ async function mountAt(userId: string) {
     },
   });
   await flushPromises();
-  return useUsersStore();
+  return { store: useUsersStore(), page };
 }
 
 describe("UserDetailPage", () => {
@@ -72,7 +73,7 @@ describe("UserDetailPage", () => {
     mocks.getProfile.mockResolvedValue({
       response: { profile: { id: PROFILE.toWire(), principals: [] } },
     });
-    const store = await mountAt(PROFILE.toString());
+    const { store } = await mountAt(PROFILE.toString());
     expect(mocks.getProfile).toHaveBeenCalledWith({
       identifier: { oneofKind: "id", id: { value: PROFILE.toBytes() } },
     });
@@ -85,8 +86,21 @@ describe("UserDetailPage", () => {
   // Regression: a route naming no valid profile threw in onMounted and left
   // a blank page. It is refused with an error, and nothing is looked up.
   it("refuses a route that names no valid profile", async () => {
-    const store = await mountAt("not-a-profile");
+    const { store } = await mountAt("not-a-profile");
     expect(mocks.getProfile).not.toHaveBeenCalled();
     expect(store.error).toBe("This link names no user.");
+  });
+
+  // Bug prevented: a session's address shown as an object, not as text.
+  it("shows the address a session was opened from as text", async () => {
+    mocks.getProfile.mockResolvedValue({
+      response: { profile: { id: PROFILE.toWire(), principals: [] } },
+    });
+    const ipAddress = { value: Uint8Array.of(203, 0, 113, 7) };
+    mocks.listSessions.mockResolvedValueOnce({
+      response: { sessions: [{ clientId: "app-1", ipAddress }] },
+    });
+    const { page } = await mountAt(PROFILE.toString());
+    expect(page.text()).toContain("203.0.113.7");
   });
 });

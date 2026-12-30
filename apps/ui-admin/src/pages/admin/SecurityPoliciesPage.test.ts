@@ -3,7 +3,8 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import type { AnomalyEvent } from "@structured-id/proto/sid/v1/admin/security";
 
-vi.mock("@structured-id/ui-core", () => ({
+vi.mock("@structured-id/ui-core", async (original) => ({
+  ...(await original<typeof import("@structured-id/ui-core")>()),
   getAccountTransport: () => ({}),
   Timestamp: {
     toDate: (ts: { seconds: bigint }) => new Date(Number(ts.seconds) * 1000),
@@ -56,12 +57,13 @@ describe("SecurityPoliciesPage", () => {
         id: "event-1",
         ruleId: "country_restriction",
         profileId: "",
-        ipAddress: "203.0.113.7",
+        ipAddress: { value: Uint8Array.of(203, 0, 113, 7) },
         description: "country 'DE' is in the block list",
         riskScore: 80,
       } as AnomalyEvent,
     ]);
     expect(page.find(DB_IP).text()).toBe("IP Geolocation by DB-IP");
+    expect(page.text()).toContain("203.0.113.7");
   });
 
   it("credits nothing while no event is shown", async () => {

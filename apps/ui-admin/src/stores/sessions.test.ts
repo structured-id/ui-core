@@ -26,14 +26,14 @@ describe("sessions store", () => {
     mocks.listSessions
       .mockResolvedValueOnce({
         response: {
-          sessions: [{ ipAddress: "a" }],
+          sessions: [{ displayName: "a" }],
           totalCount: 2,
           nextPageToken: "t1",
         },
       })
       .mockResolvedValueOnce({
         response: {
-          sessions: [{ ipAddress: "b" }],
+          sessions: [{ displayName: "b" }],
           totalCount: 2,
           nextPageToken: "",
         },
@@ -45,7 +45,7 @@ describe("sessions store", () => {
     const requests = mocks.listSessions.mock.calls.map((c) => c[0]);
     expect(requests.map((r) => r.pageToken)).toEqual(["", "t1"]);
     expect(requests.every((r) => r.clientId === "app")).toBe(true);
-    expect(store.sessions.map((s) => s.ipAddress)).toEqual(["a", "b"]);
+    expect(store.sessions.map((s) => s.displayName)).toEqual(["a", "b"]);
     expect(store.totalCount).toBe(2);
   });
 });

@@ -43,6 +43,8 @@ export {
   type FieldOpening,
 } from "./profileTree";
 
+export { formatAddress } from "./address";
+
 export {
   formatDate,
   formatRelativeTime,

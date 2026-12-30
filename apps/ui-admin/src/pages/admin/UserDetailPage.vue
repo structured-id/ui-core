@@ -360,6 +360,8 @@ import type {
   SessionId as WireSessionId,
 } from "@structured-id/proto/sid/v1/ids/ids";
 import type { Timestamp } from "@structured-id/proto/google/protobuf/timestamp";
+import type { IpAddress } from "@structured-id/proto/sid/v1/common/types";
+import { formatAddress } from "@structured-id/ui-core";
 import {
   CredentialId,
   ProfileId,
@@ -410,6 +412,7 @@ const sessionColumns = [
     label: "IP",
     field: "ipAddress",
     align: "left" as const,
+    format: (val: IpAddress | undefined) => formatAddress(val) ?? "",
   },
   {
     name: "userAgent",

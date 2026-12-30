@@ -118,6 +118,10 @@
               dense
               outlined
               clearable
+              debounce="300"
+              :error="addressInvalid"
+              error-message="Not an IP address"
+              hide-bottom-space
               @update:model-value="loadSessions"
             />
           </div>
@@ -262,6 +266,9 @@ import { ref, reactive, computed, onMounted } from "vue";
 import { useSessionsStore } from "#admin/stores/sessions";
 import { SessionAuthMethod } from "@structured-id/proto/sid/v1/admin/sessions";
 import type { Timestamp } from "@structured-id/proto/google/protobuf/timestamp";
+import type { IpAddress } from "@structured-id/proto/sid/v1/common/types";
+import { parseIpAddress, toIpAddress } from "@structured-id/proto/ip";
+import { formatAddress } from "@structured-id/ui-core";
 import {
   sessionAuthMethodLabel,
   sessionAuthMethodIcon,
@@ -280,10 +287,17 @@ const revokeConfirmation = ref("");
 const filters = reactive({
   search: "",
   clientId: "",
-  ipAddress: "",
+  // Null once the field was cleared.
+  ipAddress: "" as string | null,
   authMethod: null as SessionAuthMethod | null,
   startedAfter: "",
 });
+
+/** The address the filter names, none while it is empty or names none. */
+const address = computed(() => parseIpAddress(filters.ipAddress ?? ""));
+const addressInvalid = computed(
+  () => !!filters.ipAddress?.trim() && !address.value,
+);
 
 const authMethodOptions = [
   { label: "Password", value: SessionAuthMethod.PASSWORD },
@@ -340,6 +354,7 @@ const sessionColumns = [
     label: "IP",
     field: "ipAddress",
     align: "left" as const,
+    format: (val: IpAddress | undefined) => formatAddress(val) ?? "",
   },
   {
     name: "userAgent",
@@ -389,10 +404,13 @@ function dateToTimestamp(dateStr: string): Timestamp | undefined {
 // ── Actions ──
 
 function loadSessions() {
+  // A text that names no address filters by none, so it lists nothing new
+  // until it does; the field says so.
+  if (addressInvalid.value) return;
   store.fetchSessions({
     search: filters.search || undefined,
     clientId: filters.clientId || undefined,
-    ipAddress: filters.ipAddress || undefined,
+    ipAddress: address.value && toIpAddress(address.value),
     authMethod: filters.authMethod ?? undefined,
     startedAfter: dateToTimestamp(filters.startedAfter),
   });

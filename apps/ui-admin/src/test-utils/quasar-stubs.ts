@@ -4,6 +4,20 @@
  */
 import { defineComponent, h } from "vue";
 
+type Row = Record<string, unknown>;
+
+interface Column {
+  name: string;
+  field?: string | ((row: Row) => unknown);
+  format?: (value: unknown, row: Row) => unknown;
+}
+
+/** A cell's value as QTable reads it: the column's field, then its format. */
+function cellValue({ name, field = name, format }: Column, row: Row): unknown {
+  const value = typeof field === "function" ? field(row) : row[field];
+  return format ? format(value, row) : value;
+}
+
 export const QTableStub = defineComponent({
   name: "QTable",
   props: [
@@ -24,21 +38,12 @@ export const QTableStub = defineComponent({
         return h("div", { class: "q-table" }, [slots["no-data"]()]);
       }
       const rowEls = rows.map((row) => {
-        const cells = ((props.columns ?? []) as { name: string }[]).map(
-          (col) => {
-            const slotName = `body-cell-${col.name}`;
-            if (slots[slotName]) {
-              return slots[slotName]!({
-                row,
-                value: (row as Record<string, unknown>)[col.name],
-              });
-            }
-            return h(
-              "td",
-              String((row as Record<string, unknown>)[col.name] ?? ""),
-            );
-          },
-        );
+        const cells = ((props.columns ?? []) as Column[]).map((col) => {
+          const value = cellValue(col, row);
+          const slotName = `body-cell-${col.name}`;
+          if (slots[slotName]) return slots[slotName]!({ row, value });
+          return h("td", String(value ?? ""));
+        });
         return h("tr", { class: "q-tr" }, cells);
       });
       return h("div", { class: "q-table" }, [h("tbody", rowEls)]);
@@ -51,7 +56,7 @@ export const quasarStubs = {
   QTable: QTableStub,
   QInput: {
     template: '<input class="q-input" />',
-    props: ["modelValue", "label", "outlined", "dense"],
+    props: ["modelValue", "label", "outlined", "dense", "error"],
   },
   QSelect: {
     template: '<select class="q-select" />',

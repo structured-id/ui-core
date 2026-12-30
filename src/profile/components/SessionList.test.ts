@@ -141,6 +141,20 @@ describe("SessionList", () => {
     expect(w.text()).toContain("The site confirmed the sign-out");
   });
 
+  // What is tested: a session shows the address it was opened from as text,
+  // and none when none was recorded.
+  // Bug prevented: the address's bytes shown as an object, or an unknown
+  // address shown as a blank one.
+  it("shows a recorded address as text", () => {
+    const recorded = {
+      ...session(LIVE),
+      ipAddress: { value: Uint8Array.of(203, 0, 113, 7) },
+    };
+    const w = shown([recorded, session(ENDED)], []);
+    const addresses = w.findAll('[data-test="session-address"]');
+    expect(addresses.map((a) => a.text())).toEqual(["203.0.113.7"]);
+  });
+
   it("says there is nothing when nothing is listed or reported", () => {
     expect(shown([], []).text()).toContain("No active sessions");
   });
