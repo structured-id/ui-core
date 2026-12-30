@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.20.1...ui-admin-v0.21.0) (2026-12-30)
+
+
+### Features
+
+* show and filter session addresses sent as bytes ([#335](https://github.com/structured-id/ui-core/issues/335)) ([f373410](https://github.com/structured-id/ui-core/commit/f3734109d3d382a8642b743b135f823dd068ec17)), refs [#334](https://github.com/structured-id/ui-core/issues/334)
+
 ## [0.20.1](https://github.com/structured-id/ui-core/compare/ui-admin-v0.20.0...ui-admin-v0.20.1) (2026-12-29)
 
 
