@@ -90,6 +90,7 @@ import {
   TotpEnrollmentChallenge,
 } from "@structured-id/proto/sid/v1/authn/auth";
 import { ErrorReason } from "@structured-id/proto/sid/v1/common/errors";
+import jsQR from "jsqr";
 
 import MfaPage from "./MfaPage.vue";
 
@@ -102,6 +103,24 @@ const ENROLLMENT = TotpEnrollmentChallenge.create({
   digits: 6,
   periodSeconds: 30,
 });
+
+/**
+ * What an authenticator app reads from the QR image `src`: its dark squares
+ * drawn as pixels, then decoded by an independent QR reader.
+ */
+function scan(src: string): string | undefined {
+  const svg = atob(src.replace("data:image/svg+xml;base64,", ""));
+  const side = Number(/viewBox="0 0 (\d+) \1"/.exec(svg)![1]);
+  const pixels = new Uint8ClampedArray(side * side * 4).fill(255);
+  for (const [, x, y, size] of svg.matchAll(/M(\d+),(\d+)h(\d+)/g)) {
+    for (let row = Number(y); row < Number(y) + Number(size); row++) {
+      for (let col = Number(x); col < Number(x) + Number(size); col++) {
+        pixels.fill(0, (row * side + col) * 4, (row * side + col) * 4 + 3);
+      }
+    }
+  }
+  return jsQR(pixels, side, side)?.data;
+}
 
 const passthrough = { template: "<div><slot /><slot name='action' /></div>" };
 
@@ -290,6 +309,37 @@ describe("MfaPage", () => {
         "?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Acme%20ID" +
         "&algorithm=SHA1&digits=6&period=30",
     );
+  });
+
+  // The authenticator app is usually on another device: it scans the same
+  // enrollment the link opens. Bug prevented: a computer's user left with a
+  // link that opens nothing and a long key to type into the phone.
+  it("shows the enrollment as a QR code of the same key URI", async () => {
+    api.pending = { secondFactors: [], enrollableFactors: [1] };
+    api.startTotpEnrollment.mockResolvedValue(ENROLLMENT);
+    const w = mountPage();
+    await flushPromises();
+
+    expect(scan(w.get("[data-test=totp-qr]").attributes("src")!)).toBe(
+      w.find("[href]").attributes("href"),
+    );
+  });
+
+  // An enrollment an app would misread is refused as a whole.
+  // Bug prevented: a QR code or key that enrolls codes the server refuses.
+  it("shows nothing to enroll when the enrollment lacks its secret", async () => {
+    api.pending = { secondFactors: [], enrollableFactors: [1] };
+    api.startTotpEnrollment.mockResolvedValue({
+      ...ENROLLMENT,
+      sharedSecret: new Uint8Array(),
+    });
+    const w = mountPage();
+    await flushPromises();
+
+    expect(w.find("[data-test=totp-qr]").exists()).toBe(false);
+    expect(w.find("[href]").exists()).toBe(false);
+    // The code field carries the reason.
+    expect(w.html()).toContain("The authenticator cannot be set up");
   });
 
   // Regression: the recovery codes a first factor's enrollment returns were

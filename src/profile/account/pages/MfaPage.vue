@@ -39,11 +39,20 @@
       <q-card-section>
         <div class="text-h6">Set up an authenticator</div>
         <div class="text-body2 text-grey-7">
-          This account needs a second factor before it signs in. Add it to an
-          authenticator app, then enter the code it shows.
+          This account needs a second factor before it signs in. Scan the code
+          with an authenticator app or enter the key there, then enter the code
+          the app shows.
         </div>
       </q-card-section>
       <q-card-section v-if="keyUri">
+        <div class="text-center q-mb-md">
+          <img
+            :src="qrCode"
+            alt="QR code to scan with the authenticator app"
+            class="qr"
+            data-test="totp-qr"
+          />
+        </div>
         <div class="text-caption text-grey-7">Key</div>
         <code class="text-body1 key">{{ secret }}</code>
         <div class="q-mt-sm">
@@ -119,6 +128,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
+import { renderSVG } from "uqr";
 import { StepUpMethod } from "@structured-id/proto/sid/v1/authn/auth";
 import { base32, otpauthUri } from "@structured-id/proto/totp";
 import {
@@ -219,6 +229,14 @@ const enrolled = ref(false);
 const recoveryCodes = ref<string[]>([]);
 const recoverySaved = ref(false);
 const keyUri = ref("");
+/**
+ * The key URI as a QR image, drawn here so the secret goes nowhere else; four
+ * modules of quiet zone, as a QR Code requires (ISO/IEC 18004).
+ */
+const qrCode = computed(
+  () =>
+    `data:image/svg+xml;base64,${btoa(renderSVG(keyUri.value, { border: 4 }))}`,
+);
 const secret = ref("");
 const code = ref("");
 const busy = ref(false);
@@ -313,5 +331,9 @@ onMounted(() => {
 <style scoped>
 .key {
   word-break: break-all;
+}
+.qr {
+  width: 220px;
+  height: 220px;
 }
 </style>
