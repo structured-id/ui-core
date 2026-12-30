@@ -74,10 +74,8 @@ vi.mock("../../index", async () => ({
 vi.mock("../../../index", () => ({
   PasskeyError,
   commandOutcomeUnknown: (e: unknown) => !(e instanceof Refused),
-  base32: () => "SECRET",
   createPasskey: api.createPasskey,
   getPasskey: api.getPasskey,
-  totpKeyUri: () => "otpauth://totp/x",
   refusalMessage: (_e: unknown, fallback: string) => fallback,
   rpcRefusal: (e: unknown) =>
     e instanceof Refused ? { reasonCode: e.reasonCode, metadata: {} } : null,
@@ -86,10 +84,24 @@ vi.mock("../../../index", () => ({
 const RD = "https://sid.example.com/admin/users";
 vi.mock("vue-router", () => ({ useRoute: () => ({ query: { rd: RD } }) }));
 
-import { StepUpMethod } from "@structured-id/proto/sid/v1/authn/auth";
+import {
+  StepUpMethod,
+  TotpAlgorithm,
+  TotpEnrollmentChallenge,
+} from "@structured-id/proto/sid/v1/authn/auth";
 import { ErrorReason } from "@structured-id/proto/sid/v1/common/errors";
 
 import MfaPage from "./MfaPage.vue";
+
+/** An enrollment as the server answers it, with the RFC 6238 SHA-1 seed. */
+const ENROLLMENT = TotpEnrollmentChallenge.create({
+  sharedSecret: new TextEncoder().encode("12345678901234567890"),
+  issuer: "Acme ID",
+  accountName: "alice@example.com",
+  algorithm: TotpAlgorithm.SHA1,
+  digits: 6,
+  periodSeconds: 30,
+});
 
 const passthrough = { template: "<div><slot /><slot name='action' /></div>" };
 
@@ -262,26 +274,29 @@ describe("MfaPage", () => {
   });
 
   // An account with no factor yet sets up an authenticator on the
-  // sign-in surface first.
+  // sign-in surface first: the key to type in, and the key URI an app opens,
+  // percent-encoded (Key Uri Format). Bug prevented: an issuer's space sent
+  // as "+", which the app then shows in the account's name.
   it("starts the authenticator setup when the account has no factor", async () => {
     api.pending = { secondFactors: [], enrollableFactors: [1] };
-    api.startTotpEnrollment.mockResolvedValue({
-      sharedSecret: new Uint8Array(),
-    });
+    api.startTotpEnrollment.mockResolvedValue(ENROLLMENT);
     const w = mountPage();
     await flushPromises();
 
     expect(api.startTotpEnrollment).toHaveBeenCalledWith("sign-in");
-    expect(w.text()).toContain("SECRET");
+    expect(w.text()).toContain("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
+    expect(w.find("[href]").attributes("href")).toBe(
+      "otpauth://totp/Acme%20ID:alice%40example.com" +
+        "?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Acme%20ID" +
+        "&algorithm=SHA1&digits=6&period=30",
+    );
   });
 
   // Regression: the recovery codes a first factor's enrollment returns were
   // dropped, so they were never shown and recovery-code sign-in was useless.
   it("shows the enrollment's recovery codes", async () => {
     api.pending = { secondFactors: [], enrollableFactors: [1] };
-    api.startTotpEnrollment.mockResolvedValue({
-      sharedSecret: new Uint8Array(),
-    });
+    api.startTotpEnrollment.mockResolvedValue(ENROLLMENT);
     api.finishTotpEnrollment.mockResolvedValue({
       recoveryCodes: ["AAAA-1111", "BBBB-2222"],
     });
