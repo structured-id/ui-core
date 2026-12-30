@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.13.1...ui-profile-v0.14.0) (2026-12-30)
+
+
+### Features
+
+* show and filter session addresses sent as bytes ([#335](https://github.com/structured-id/ui-core/issues/335)) ([f373410](https://github.com/structured-id/ui-core/commit/f3734109d3d382a8642b743b135f823dd068ec17)), refs [#334](https://github.com/structured-id/ui-core/issues/334)
+
 ## [0.13.1](https://github.com/structured-id/ui-core/compare/ui-profile-v0.13.0...ui-profile-v0.13.1) (2026-12-29)
 
 
