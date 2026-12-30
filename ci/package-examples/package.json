@@ -1,0 +1,25 @@
+{
+  "name": "sid-ui-readme-examples",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@quasar/extras": "^2.1.0",
+    "@structured-id/opaque": "^2.2.2",
+    "@structured-id/proto": "^0.46.1",
+    "pinia": "^4.0.3",
+    "quasar": "^2.35.4",
+    "vue": "^3.5.43",
+    "vue-router": "^5.4.0"
+  },
+  "devDependencies": {
+    "@quasar/vite-plugin": "^2.0.2",
+    "@vitejs/plugin-vue": "^6.0.9",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.4",
+    "vue-tsc": "^3.3.12"
+  }
+}
