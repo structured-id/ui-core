@@ -36,9 +36,9 @@
     "@protobuf-ts/grpcweb-transport": "^2.11.1",
     "@protobuf-ts/runtime": "^2.11.1",
     "@protobuf-ts/runtime-rpc": "^2.11.1",
-    "@structured-id/ids": "^0.12.1",
+    "@structured-id/ids": "^0.13.0",
     "@structured-id/opaque": "^2.2.2",
-    "@structured-id/proto": "^0.45.0"
+    "@structured-id/proto": "^0.46.1"
   },
   "peerDependencies": {
     "@structured-id/ui-core": "workspace:^",

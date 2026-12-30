@@ -68,6 +68,19 @@ try {
       "Consumer resolved the SDK outside the public npm registry",
     );
   }
+  // One copy of each SDK package: a second one nested under ui-core or proto
+  // is another release, whose messages and identifiers the consumer's own
+  // imports do not match.
+  for (const name of ["@structured-id/proto", "@structured-id/ids"]) {
+    const copies = Object.entries(lock.packages)
+      .filter(([path]) => path.endsWith(`node_modules/${name}`))
+      .map(([path, { version }]) => `${path} ${version}`);
+    if (copies.length !== 1) {
+      throw new Error(
+        `Consumer needs one copy of ${name}: ${copies.join(", ")}`,
+      );
+    }
+  }
   run("npm", ["run", "typecheck"], consumer);
   run("npm", ["run", "build"], consumer);
   console.log("PASS: packed Vue/TS consumer builds with the published SDK");
