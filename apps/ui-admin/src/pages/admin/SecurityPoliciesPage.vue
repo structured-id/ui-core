@@ -383,7 +383,7 @@
             v-if="store.anomalyEvents.length"
             :rows="store.anomalyEvents"
             :columns="anomalyEventColumns"
-            row-key="id"
+            :row-key="(e: AnomalyEvent) => shown(e.id)"
             flat
             bordered
             dense
@@ -735,7 +735,9 @@ import { useSecurityPoliciesStore } from "#admin/stores/securityPolicies";
 import {
   CaptchaProvider,
   CaptchaTrigger,
+  type AnomalyEvent,
 } from "@structured-id/proto/sid/v1/admin/security";
+import { shown } from "#admin/ids";
 import {
   anomalyRuleTypeLabel,
   anomalyRuleTypeIcon,
@@ -952,8 +954,7 @@ const anomalyEventColumns = [
   {
     name: "profileId",
     label: "Profile",
-    field: (row: { profileId: string }) =>
-      row.profileId ? row.profileId.substring(0, 12) + "..." : "—",
+    field: (row: AnomalyEvent) => shown(row.profileId) || "—",
     align: "left" as const,
   },
   {

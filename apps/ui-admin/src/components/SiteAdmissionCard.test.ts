@@ -36,7 +36,7 @@ const site = (mounts: string[]) => ({
   response: {
     site: {
       organization: { value: new Uint8Array(16) },
-      site: "0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d9e",
+      site: { value: new Uint8Array(16) },
       mounts,
     },
   },
