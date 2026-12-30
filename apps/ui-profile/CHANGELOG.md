@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/structured-id/ui-core/compare/ui-profile-v0.14.0...ui-profile-v0.14.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **ui:** read typed event and site identifiers ([#340](https://github.com/structured-id/ui-core/issues/340)) ([ca2799c](https://github.com/structured-id/ui-core/commit/ca2799c5b7e17ed369d5c76ff53e34520eb9a2ff)), refs [#339](https://github.com/structured-id/ui-core/issues/339)
+
 ## [0.14.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.13.1...ui-profile-v0.14.0) (2026-12-30)
 
 
