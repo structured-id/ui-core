@@ -22,7 +22,8 @@ const mocks = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock("@structured-id/ui-core", () => ({
+vi.mock("@structured-id/ui-core", async (original) => ({
+  ...(await original<typeof import("@structured-id/ui-core")>()),
   getAccountTransport: () => ({}),
   Timestamp: {
     toDate: (ts: { seconds: bigint }) => new Date(Number(ts.seconds) * 1000),
@@ -79,6 +80,48 @@ describe("SessionsPage", () => {
         byClient: [],
       },
     });
+  });
+
+  // What is tested: rows show their address as text and nothing when none was
+  // recorded; the filter sends the address its text names, nothing when it is
+  // empty or cleared, and asks nothing while the text names no address.
+  // Bug prevented: a malformed filter answered as if every session matched.
+  it("shows and filters by the address", async () => {
+    const ipAddress = { value: Uint8Array.of(203, 0, 113, 7) };
+    mocks.listSessions.mockResolvedValue({
+      response: {
+        sessions: [
+          { displayName: "Known", ipAddress },
+          { displayName: "Unknown" },
+        ],
+        totalCount: 2,
+        nextPageToken: "",
+      },
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain("203.0.113.7");
+    expect(wrapper.text()).not.toContain("undefined");
+    const asked = () =>
+      mocks.listSessions.mock.calls.map(([request]) => request.ipAddress);
+    expect(asked()).toEqual([undefined]);
+
+    const field = wrapper
+      .findAllComponents(quasarStubs.QInput)
+      .find((input) => input.props("label") === "IP Address")!;
+    const type = async (text: string | null) => {
+      field.vm.$emit("update:modelValue", text);
+      await flushPromises();
+    };
+    await type("203.0.113");
+    expect(field.props("error")).toBe(true);
+    expect(asked()).toHaveLength(1);
+    await type("203.0.113.7");
+    expect(field.props("error")).toBe(false);
+    expect(asked()[1]).toEqual(ipAddress);
+    await type(null);
+    expect(asked()[2]).toBeUndefined();
+    expect(asked()).toHaveLength(3);
   });
 
   it("renders the page heading", async () => {

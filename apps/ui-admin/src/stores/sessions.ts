@@ -6,6 +6,7 @@ import type {
   SessionStats,
 } from "@structured-id/proto/sid/v1/admin/sessions";
 import { SessionAuthMethod } from "@structured-id/proto/sid/v1/admin/sessions";
+import type { IpAddress } from "@structured-id/proto/sid/v1/common/types";
 import { getAccountTransport } from "@structured-id/ui-core";
 import type { Timestamp } from "@structured-id/proto/google/protobuf/timestamp";
 import type { ProfileId, SessionId } from "@structured-id/ids";
@@ -25,7 +26,7 @@ export const useSessionsStore = defineStore("sessions", () => {
   async function fetchSessions(filters?: {
     clientId?: string;
     profileId?: ProfileId;
-    ipAddress?: string;
+    ipAddress?: IpAddress;
     authMethod?: SessionAuthMethod;
     startedAfter?: Timestamp;
     startedBefore?: Timestamp;
@@ -46,7 +47,7 @@ export const useSessionsStore = defineStore("sessions", () => {
           pageToken,
           clientId: filters?.clientId ?? "",
           profileId: filters?.profileId?.toWire(),
-          ipAddress: filters?.ipAddress ?? "",
+          ipAddress: filters?.ipAddress,
           authMethod: filters?.authMethod ?? SessionAuthMethod.UNSPECIFIED,
           startedAfter: filters?.startedAfter,
           startedBefore: filters?.startedBefore,

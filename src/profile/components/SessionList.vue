@@ -26,7 +26,9 @@
                 />
               </q-item-label>
               <q-item-label caption>
-                <span v-if="session.ipAddress">{{ session.ipAddress }}</span>
+                <span v-if="session.ipAddress" data-test="session-address">{{
+                  formatAddress(session.ipAddress)
+                }}</span>
                 <span v-if="session.lastActivityAt">
                   &middot; {{ formatRelative(session.lastActivityAt) }}
                 </span>
@@ -91,6 +93,7 @@ import {
   ApplicationSessionState,
   ApplicationTermination,
 } from "@structured-id/proto/sid/v1/authn/reported_session";
+import { formatAddress } from "../../utils/address";
 import type { ReportedSession, Session } from "../composables/useIdentityApi";
 
 const props = withDefaults(

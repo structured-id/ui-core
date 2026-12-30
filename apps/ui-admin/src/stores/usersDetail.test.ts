@@ -40,7 +40,7 @@ describe("users store: one user's detail", () => {
       response: { credentials: [{ label: "a-key" }] },
     });
     mocks.listSessions.mockResolvedValueOnce({
-      response: { sessions: [{ ipAddress: "1" }] },
+      response: { sessions: [{ clientId: "a-app" }] },
     });
     const store = useUsersStore();
     await store.getProfile(A);

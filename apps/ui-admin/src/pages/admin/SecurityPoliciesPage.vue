@@ -743,6 +743,8 @@ import {
   captchaTriggerLabel,
 } from "#admin/composables/useEnumLabels";
 import { Timestamp } from "@structured-id/proto/google/protobuf/timestamp";
+import type { IpAddress } from "@structured-id/proto/sid/v1/common/types";
+import { formatAddress } from "@structured-id/ui-core";
 
 const store = useSecurityPoliciesStore();
 const $q = useQuasar();
@@ -959,6 +961,7 @@ const anomalyEventColumns = [
     label: "IP",
     field: "ipAddress",
     align: "left" as const,
+    format: (val: IpAddress | undefined) => formatAddress(val) ?? "",
   },
   {
     name: "description",
