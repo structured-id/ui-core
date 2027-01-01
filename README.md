@@ -8,7 +8,7 @@ Shared UI package for StructuredID applications: Vue 3 composables, Pinia stores
 - **Components** -- `SidLoginForm`, `SidRegistrationForm`, `SidMfaChallenge`, `SidPrincipalInput`, profile management pages
 - **Utilities** -- `normalizePrincipal`, `detectLoginInputType`, `rpcRefusal`, email checks (`initEmail`, `checkEmail`, `isValidEmail`), validators, formatters
 
-The generated messages and clients, the `google.rpc` error model and the gRPC-web / WebTransport transport live in `@structured-id/proto`; import them from there (`@structured-id/proto/sid/v1/identity/identity.client`, `@structured-id/proto/transport`).
+The generated messages and clients and the `google.rpc` error model live in `@structured-id/proto`; import each from its schema module, such as `@structured-id/proto/sid/v1/identity/identity.client` or `@structured-id/proto/google/rpc/status`. The gRPC-Web transport those clients run on comes from this package: `initGrpc` sets it up once and `getTransport` returns it.
 
 ### Migration from the previous exports
 
@@ -26,13 +26,21 @@ import { SidLoginForm, createAuth } from "@structured-id/ui-core/profile";
 import { IdentityServiceClient } from "@structured-id/proto/sid/v1/identity/identity.client";
 import { loadZkppClient } from "@structured-id/opaque";
 
-// Initialize gRPC transport
+// The gRPC-Web transport, set up once at start and shared by every client
 initGrpc({ baseUrl: "http://localhost:9080" });
-const identity = new IdentityServiceClient(getTransport());
+export const identity = new IdentityServiceClient(getTransport());
 
 // Password ceremonies (register, login, change, reset) on the app's client
-const { login } = createAuth(() => loadZkppClient());
+export const { login } = createAuth(() => loadZkppClient());
+export { SidLoginForm };
 ```
+
+The password client is the application's choice, so `@structured-id/opaque` is
+installed beside this package rather than by it.
+
+The package ships sources, so Vite's development server must not pre-bundle
+it: add `optimizeDeps: { exclude: ["@structured-id/ui-core"] }` to its
+configuration.
 
 ### Email addresses
 
@@ -58,8 +66,11 @@ import { CORPORATE_BASELINE, initEmail } from "@structured-id/ui-core";
 
 // The trie from the application's own copy...
 await initEmail({ policy: CORPORATE_BASELINE });
-// ...or from where the deployment's configuration says it is served.
-await initEmail({ policy: CORPORATE_BASELINE, psl: { url: config.pslUrl } });
+// ...or from where the deployment serves it.
+await initEmail({
+  policy: CORPORATE_BASELINE,
+  psl: { url: "/assets/psl.bin" },
+});
 ```
 
 ## Development
@@ -71,7 +82,7 @@ bundler (Vite under Quasar) compiles them, so there is no build step.
 yarn install
 yarn test        # Run tests (vitest)
 yarn typecheck   # vue-tsc --noEmit
-node ci/check-package.mjs # Pack and build an external Vue/Vite consumer
+node ci/check-package.mjs # Pack both packages, build external consumers and the READMEs' examples
 ```
 
 ## Applications
@@ -79,15 +90,15 @@ node ci/check-package.mjs # Pack and build an external Vue/Vite consumer
 The same workspace holds the two CE web applications an installation serves.
 Each is a Quasar SPA that consumes this package from the workspace:
 
-| Application | Mount | What it is |
-|---|---|---|
+| Application       | Mount      | What it is                                                                                                                                                                                                                                             |
+| ----------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `apps/ui-profile` | `/account` | The installation's account: sign-in, second factor, registration (including claiming a new installation with its claim token), consent, mailed sign-in and password reset links, and self-service (profile, sign-in methods, sessions, connected apps) |
-| `apps/ui-admin` | `/admin` | The installation's administration console |
+| `apps/ui-admin`   | `/admin`   | The installation's administration console, also published as [`@structured-id/ui-admin`](apps/ui-admin/README.md) for consoles that extend it                                                                                                          |
 
-Both run on the installation's own origin. Sign-in ceremonies use the
-installation's sign-in surface at `/api`; each application's own calls go
-through its browser adapter under its mount (`/account/api`, `/admin/api`),
-which holds the session and sends the page nothing but its cookie and CSRF
+Sign-in ceremonies use the installation's sign-in surface at `/api`. The
+account pages' own calls go through their browser adapter at `/account/api`,
+which holds the session; the console calls the installation's `/api` in its
+browser session. Either way the page has nothing but a cookie and a CSRF
 token.
 
 ```bash

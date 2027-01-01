@@ -1,6 +1,14 @@
-// Verify the exact source archive in a consumer outside this checkout. This
-// catches missing Vue/TS files and SDK imports that workspace tests can hide.
-import { mkdtempSync, cpSync, readFileSync, rmSync } from "node:fs";
+// Verify the exact source archives in consumers outside this checkout. This
+// catches missing Vue/TS files and SDK imports that workspace tests can hide,
+// and README examples that name what the packages do not export.
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,10 +30,56 @@ function run(command, args, cwd = root, capture = false) {
   return result.stdout;
 }
 
-try {
-  const archive = join(work, "ui-core.tgz");
-  run("yarn", ["pack", "--out", archive]);
+/** Packs the package in `dir`: its archive, file names and README. */
+function pack(name, dir) {
+  const archive = join(work, `${name}.tgz`);
+  run("yarn", ["pack", "--out", archive], dir);
   const entries = run("tar", ["-tzf", archive], root, true).split("\n");
+  for (const file of ["README.md", "LICENSE", "package.json"]) {
+    if (!entries.includes(`package/${file}`)) {
+      throw new Error(`The ${name} archive carries no ${file}`);
+    }
+  }
+  const tests = entries.filter((entry) =>
+    /\.(?:test|testing)\.ts$|\/test-utils\//.test(entry),
+  );
+  if (tests.length > 0) {
+    throw new Error(`The ${name} archive carries tests: ${tests.join(", ")}`);
+  }
+  const readme = run(
+    "tar",
+    ["-xOzf", archive, "package/README.md"],
+    root,
+    true,
+  );
+  return { name, archive, entries, readme };
+}
+
+/**
+ * The modules `readme` shows: each TypeScript block, and one importing every
+ * package subpath its text names in backticks.
+ */
+function examplesOf({ name, readme }) {
+  const blocks = [...readme.matchAll(/^```ts\n([\s\S]*?)^```$/gm)];
+  if (blocks.length === 0) throw new Error(`The ${name} README has no example`);
+  const named = new Set(
+    [...readme.matchAll(/`(@structured-id\/[\w-]+\/[\w./-]+)`/g)].map(
+      ([, specifier]) => specifier,
+    ),
+  );
+  return [
+    ...blocks.map(([, code], i) => [`${name}-${i + 1}.ts`, code]),
+    [
+      `${name}-named.ts`,
+      [...named].map((s) => `import "${s}";\n`).join("") + "export {};\n",
+    ],
+  ];
+}
+
+try {
+  const core = pack("ui-core", root);
+  const admin = pack("ui-admin", join(root, "apps/ui-admin"));
+  const { archive, entries } = core;
   if (
     entries.some((entry) =>
       /^package\/(?:dist\/|proto\/|src\/(?:generated|transport|browser-vp)\/)/.test(
@@ -84,6 +138,31 @@ try {
   run("npm", ["run", "typecheck"], consumer);
   run("npm", ["run", "build"], consumer);
   console.log("PASS: packed Vue/TS consumer builds with the published SDK");
+
+  // The READMEs' examples, compiled as an application of the packages would.
+  const shown = join(work, "examples");
+  cpSync(join(root, "ci/package-examples"), shown, { recursive: true });
+  mkdirSync(join(shown, "examples"));
+  const examples = [core, admin].flatMap(examplesOf);
+  for (const [file, code] of examples) {
+    writeFileSync(join(shown, "examples", file), code);
+  }
+  writeFileSync(
+    join(shown, "index.html"),
+    examples
+      .map(
+        ([file]) => `<script type="module" src="/examples/${file}"></script>`,
+      )
+      .join("\n"),
+  );
+  run(
+    "npm",
+    ["install", "--no-audit", "--no-fund", core.archive, admin.archive],
+    shown,
+  );
+  run("npm", ["run", "typecheck"], shown);
+  run("npm", ["run", "build"], shown);
+  console.log(`PASS: ${examples.length} README modules build`);
 } finally {
   rmSync(work, { recursive: true, force: true });
 }
