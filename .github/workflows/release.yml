@@ -152,6 +152,57 @@ jobs:
             exit "${status}"
           fi
 
+  # The registry shows a version some minutes after it took it, and a consumer
+  # told earlier would not find it.
+  published:
+    needs: [pending, publish]
+    if: github.repository == 'structured-id/ui-core'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {}
+    outputs:
+      version: ${{ steps.visible.outputs.version }}
+    steps:
+      - name: Wait until npm shows the version
+        id: visible
+        env:
+          TAG: ${{ needs.pending.outputs.tag }}
+        run: |
+          version="${TAG#v}"
+          until [ "$(npm view "@structured-id/ui-core@${version}" version --prefer-online 2>/dev/null)" = "${version}" ]; do
+            echo "npm does not show ${version} yet"
+            sleep 20
+          done
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+  # Tells the consumer built outside GitHub which version to take; it proposes
+  # the update itself, so a repeated notice changes nothing. To repeat one,
+  # re-run the failed jobs of the release's run: nothing is published again.
+  # The runner is there for its network alone: no checkout, no package code.
+  notify-operator-ui:
+    needs: published
+    runs-on: [self-hosted, light]
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Start the dependency update
+        env:
+          TRIGGER_URL: ${{ secrets.SID_OPERATOR_UI_TRIGGER_URL }}
+          TRIGGER_TOKEN: ${{ secrets.SID_OPERATOR_UI_TRIGGER_TOKEN }}
+          VERSION: ${{ needs.published.outputs.version }}
+        run: |
+          : "${TRIGGER_URL:?is not configured}" "${TRIGGER_TOKEN:?is not configured}"
+          # The token goes through stdin: other processes of the machine can
+          # read a command line.
+          status="$(printf 'form-string = "token=%s"\n' "${TRIGGER_TOKEN}" |
+            curl --config - --silent --show-error --max-time 60 \
+              --output /dev/null --write-out '%{http_code}' \
+              --form-string ref=main \
+              --form-string "inputs[ui_core_published]=${VERSION}" \
+              "${TRIGGER_URL}")"
+          echo "HTTP ${status}"
+          [ "${status}" = 201 ]
+
   # After the root package's job, whichever way it ended: the console's
   # archive requires the root package's current version.
   publish-ui-admin:
