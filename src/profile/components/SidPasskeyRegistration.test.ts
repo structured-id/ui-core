@@ -17,6 +17,8 @@ vi.mock("../composables/usePasskeySignIn", () => ({ passkeyCeremony }));
 const createPasskey = vi.hoisted(() => vi.fn());
 vi.mock("../../index", () => ({
   createPasskey,
+  commandOutcomeUnknown: (e: unknown) =>
+    e instanceof Error && "unanswered" in e,
   PasskeyError: class PasskeyError extends Error {},
   refusalMessage: (e: unknown, fallback: string) =>
     e instanceof Error ? e.message : fallback,
@@ -46,11 +48,23 @@ const stubs = {
   },
 };
 
-function mountForm(props: Partial<{ claimRequired: boolean }> = {}) {
+function mountForm(
+  props: Partial<{ claimRequired: boolean; initialInviteCode: string }> = {},
+) {
   return mount(SidPasskeyRegistration, {
     props: { claimRequired: false, inviteRequired: false, ...props },
     global: { stubs },
   });
+}
+
+/** A call that got no answer from the issuer. */
+const unanswered = () => Object.assign(new Error("lost"), { unanswered: true });
+
+async function toPasskeyStep(w: VueWrapper, email = "alice@example.com") {
+  await fill(w, "Email", email);
+  await submit(w);
+  await fill(w, "Code", "123456");
+  await submit(w);
 }
 
 async function fill(w: VueWrapper, label: string, value: string) {
@@ -158,6 +172,66 @@ describe("SidPasskeyRegistration", () => {
     expect(passkeyCeremony).not.toHaveBeenCalled();
     expect(w.findAll("button").some((b) => b.text() === "Create passkey")).toBe(
       true,
+    );
+  });
+
+  // The answer to the finish is lost: the account may exist already, and the
+  // device holds the key. The same finish is sent again, with no second key.
+  it("repeats an unanswered finish with the passkey it created", async () => {
+    api.passkeyRegistrationFinish.mockRejectedValueOnce(unanswered());
+    const w = mountForm();
+    await toPasskeyStep(w);
+    await fill(w, "Passkey name (optional)", "Laptop");
+    await click(w, "Create passkey");
+    await click(w, "Create passkey");
+    expect(createPasskey).toHaveBeenCalledTimes(1);
+    expect(api.passkeyRegistrationFinish.mock.calls).toEqual([
+      [new Uint8Array([3]), "Laptop"],
+      [new Uint8Array([3]), "Laptop"],
+    ]);
+    expect(w.emitted("success")).toHaveLength(1);
+  });
+
+  // The issuer refused this key: another attempt is another ceremony.
+  it("creates another passkey after a refused finish", async () => {
+    api.passkeyRegistrationFinish.mockRejectedValueOnce(new Error("Refused"));
+    const w = mountForm();
+    await toPasskeyStep(w);
+    await click(w, "Create passkey");
+    await click(w, "Create passkey");
+    expect(createPasskey).toHaveBeenCalledTimes(2);
+  });
+
+  // The device may hold passkeys of other accounts here: the sign-in after the
+  // registration names the address just registered.
+  it("signs in to the account it registered", async () => {
+    const w = mountForm();
+    await toPasskeyStep(w, " alice@example.com ");
+    await click(w, "Create passkey");
+    expect(passkeyCeremony).toHaveBeenCalledWith("alice@example.com");
+  });
+
+  // An invitation followed while anyone may register still applies, as it
+  // does with a password.
+  it("sends the invitation of the link when none is required", async () => {
+    const w = mountForm({ initialInviteCode: "INVITE01" });
+    await fill(w, "Email", "alice@example.com");
+    await submit(w);
+    expect(api.startEmailRegistration).toHaveBeenCalledWith(
+      "alice@example.com",
+      { claimToken: undefined, inviteCode: "INVITE01" },
+    );
+  });
+
+  // The first administrator is admitted by the claim token alone.
+  it("sends no invitation with the claim token", async () => {
+    const w = mountForm({ claimRequired: true, initialInviteCode: "INVITE01" });
+    await fill(w, "Email", "admin@example.com");
+    await fill(w, "Claim token", "sidclaim_x");
+    await submit(w);
+    expect(api.startEmailRegistration).toHaveBeenCalledWith(
+      "admin@example.com",
+      { claimToken: "sidclaim_x", inviteCode: undefined },
     );
   });
 

@@ -109,7 +109,12 @@
  */
 import { ref } from "vue";
 import type { OtpSessionId } from "@structured-id/ids";
-import { PasskeyError, createPasskey, refusalMessage } from "../../index";
+import {
+  PasskeyError,
+  commandOutcomeUnknown,
+  createPasskey,
+  refusalMessage,
+} from "../../index";
 import {
   passkeyRegistrationFinish,
   passkeyRegistrationStart,
@@ -157,6 +162,8 @@ const label = ref("");
 const maskedTarget = ref("");
 const codeLength = ref(6);
 let codeSession: OtpSessionId | null = null;
+/** The address the code went to: the account's once it is registered. */
+let registeredEmail = "";
 
 async function run(action: () => Promise<void>, fallback: string) {
   busy.value = true;
@@ -173,10 +180,16 @@ async function run(action: () => Promise<void>, fallback: string) {
 
 function onStart() {
   return run(async () => {
-    const started = await startEmailRegistration(email.value.trim(), {
+    const address = email.value.trim();
+    // The claim token alone admits the first administrator; otherwise an
+    // invitation goes with the request even where none is required.
+    const started = await startEmailRegistration(address, {
       claimToken: props.claimRequired ? claimToken.value.trim() : undefined,
-      inviteCode: props.inviteRequired ? inviteCode.value.trim() : undefined,
+      inviteCode: props.claimRequired
+        ? undefined
+        : inviteCode.value.trim() || undefined,
     });
+    registeredEmail = address;
     codeSession = started.otpSessionId;
     maskedTarget.value = started.maskedTarget;
     codeLength.value = started.codeLength || 6;
@@ -199,17 +212,33 @@ function onVerify() {
   }, "The code could not be confirmed");
 }
 
+/**
+ * The passkey the device created, until the issuer answers its finish: a
+ * finish without an answer may have registered the account, and is repeated
+ * with the same passkey.
+ */
+let created: { credential: Uint8Array; name?: string } | null = null;
+
 function onCreatePasskey() {
   return run(async () => {
-    const name = label.value.trim() || undefined;
-    const started = await passkeyRegistrationStart(name);
-    const credential = await createPasskey(started.options);
-    await passkeyRegistrationFinish(credential, name);
+    if (!created) {
+      const name = label.value.trim() || undefined;
+      const started = await passkeyRegistrationStart(name);
+      created = { credential: await createPasskey(started.options), name };
+    }
+    try {
+      await passkeyRegistrationFinish(created.credential, created.name);
+    } catch (e) {
+      if (!commandOutcomeUnknown(e)) created = null;
+      throw e;
+    }
+    created = null;
     step.value = "signing-in";
     // The registration opens no session: the account signs in with the
-    // passkey it just created.
+    // passkey it just created. The address binds the sign-in to it, as the
+    // device may hold passkeys of other accounts here.
     try {
-      emit("success", await passkeyCeremony());
+      emit("success", await passkeyCeremony(registeredEmail));
     } catch {
       emit("registered");
     }
