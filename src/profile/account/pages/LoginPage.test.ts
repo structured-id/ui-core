@@ -47,6 +47,7 @@ const page = vi.hoisted(() => ({
     clientName: string;
     local: boolean;
     federation: boolean;
+    registrationUrl?: string;
     stepUp?: unknown;
     pending?: unknown;
   },
@@ -417,6 +418,17 @@ describe("what the sign-in page offers", () => {
       "pw",
       undefined,
       page.captcha,
+    );
+  });
+
+  // What is tested: an application with a registration page of its own
+  // registers its users there, with the waiting request.
+  it("links the requesting application's own registration page", async () => {
+    const registrationUrl = "https://app.example.net/join";
+    page.context = { ...CONFIRMED, registrationUrl };
+    const w = await shown();
+    expect(w.findComponent({ name: "SidLoginForm" }).props("registerUrl")).toBe(
+      `${registrationUrl}?rd=${encodeURIComponent(RD)}`,
     );
   });
 

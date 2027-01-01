@@ -35,6 +35,12 @@ vi.mock("../../index", () => ({
     emits: ["success"],
     template: "<form />",
   },
+  SidPasskeyRegistration: {
+    name: "SidPasskeyRegistration",
+    props: ["claimRequired", "inviteRequired", "initialInviteCode"],
+    emits: ["success", "registered"],
+    template: "<form />",
+  },
   getInstanceStatus: api.getInstanceStatus,
   getEnrollmentPolicy: api.getEnrollmentPolicy,
   readRegistrationSettings: api.readRegistrationSettings,
@@ -54,7 +60,11 @@ vi.mock("../config", () => ({
 }));
 
 const query: Record<string, string> = {};
-vi.mock("vue-router", () => ({ useRoute: () => ({ query }) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock("vue-router", () => ({
+  useRoute: () => ({ query }),
+  useRouter: () => ({ push }),
+}));
 
 import RegisterPage from "./RegisterPage.vue";
 
@@ -231,6 +241,52 @@ describe("RegisterPage", () => {
 
     expect(form(w).exists()).toBe(false);
     expect(w.text()).toContain("cannot be reached");
+  });
+
+  // An invited user can register with an emailed code and a passkey instead of
+  // a password; the invite carries over. An account created without a session
+  // signs in on the page that keeps the waiting request.
+  it("registers with an emailed code and a passkey on request", async () => {
+    api.getInstanceStatus.mockResolvedValue({ claim: 2 });
+    api.getEnrollmentPolicy.mockResolvedValue({ mode: 2 });
+    query.invite = "ABCD1234";
+    query.rd = "https://sid.example.com/oauth2/authorize?client_id=a";
+    const w = mountPage();
+    await flushPromises();
+    const passkey = () => w.findComponent({ name: "SidPasskeyRegistration" });
+    expect(form(w).exists()).toBe(true);
+    expect(passkey().exists()).toBe(false);
+
+    await w.find('[data-test="registration-switch"]').trigger("click");
+
+    expect(form(w).exists()).toBe(false);
+    expect(passkey().props("inviteRequired")).toBe(true);
+    expect(passkey().props("initialInviteCode")).toBe("ABCD1234");
+
+    const signedIn = { sessionId: "s", expiresIn: 600 };
+    passkey().vm.$emit("success", signedIn);
+    expect(api.onLoginSuccess).toHaveBeenCalledWith(signedIn);
+
+    passkey().vm.$emit("registered");
+    expect(push).toHaveBeenCalledWith(
+      `/account/login?rd=${encodeURIComponent(query.rd)}`,
+    );
+  });
+
+  // The code is mailed: where no email registers, the way is not offered.
+  it("offers no emailed code where an email does not register", async () => {
+    api.getInstanceStatus.mockResolvedValue({ claim: 2 });
+    api.getEnrollmentPolicy.mockResolvedValue({ mode: 1 });
+    api.readRegistrationSettings.mockResolvedValue({
+      open: true,
+      principalTypes: ["username"],
+      usernameMinLength: 3,
+    });
+    const w = mountPage();
+    await flushPromises();
+
+    expect(form(w).exists()).toBe(true);
+    expect(w.find('[data-test="registration-switch"]').exists()).toBe(false);
   });
 
   // The new account signs in with the same password, and the sign-in (with

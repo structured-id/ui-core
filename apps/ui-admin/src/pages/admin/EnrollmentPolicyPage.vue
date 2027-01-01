@@ -305,13 +305,15 @@
                 <q-tooltip>Copy code</q-tooltip>
               </q-btn>
               <q-btn
+                v-if="props.row.link"
                 flat
                 dense
                 round
                 size="xs"
                 icon="sym_o_link"
                 class="q-ml-xs"
-                @click="copyInviteLink(props.row.code)"
+                data-test="copy-link"
+                @click="copyInviteLink(props.row.link)"
               >
                 <q-tooltip>Copy invite link</q-tooltip>
               </q-btn>
@@ -503,6 +505,20 @@
             class="q-mb-md"
           />
 
+          <q-select
+            v-if="inviteApplications.length"
+            v-model="invitedTo"
+            :options="inviteApplications"
+            option-label="name"
+            label="Registers at (optional)"
+            hint="Left empty, the link opens the installation's own page"
+            outlined
+            dense
+            clearable
+            class="q-mb-md"
+            data-test="invited-to"
+          />
+
           <q-expansion-item
             dense
             label="Metadata (optional)"
@@ -612,6 +628,18 @@
             outlined
             dense
             clearable
+            class="q-mb-md"
+          />
+          <q-select
+            v-if="inviteApplications.length"
+            v-model="invitedTo"
+            :options="inviteApplications"
+            option-label="name"
+            label="Registers at (optional)"
+            hint="Left empty, the links open the installation's own page"
+            outlined
+            dense
+            clearable
           />
         </q-card-section>
 
@@ -648,11 +676,14 @@ import {
 } from "#admin/stores/enrollment";
 import type { Invite, InviteConfig } from "#admin/stores/enrollment";
 import { Timestamp } from "@structured-id/proto/google/protobuf/timestamp";
-import { InviteId, required } from "@structured-id/ids";
+import type { Application } from "@structured-id/proto/sid/v1/projects/projects";
+import { useApplicationsStore } from "#admin/stores/applications";
+import { InviteId, ProjectId, required } from "@structured-id/ids";
 import { shown } from "#admin/ids";
 
 const $q = useQuasar();
 const store = useEnrollmentStore();
+const applications = useApplicationsStore();
 const tab = ref("policy");
 
 // ── Policy state ──
@@ -769,6 +800,23 @@ const newInviteMetadata = ref<Record<string, string>>({});
 const metaKey = ref("");
 const metaValue = ref("");
 
+/**
+ * The application the invited users register at, of those that serve an
+ * invite page; none for the installation's own registration page.
+ */
+const invitedTo = ref<Application | null>(null);
+const inviteApplications = computed(() =>
+  applications.applications.filter((app) => !!app.pages?.invitationPath),
+);
+
+/** Says why no invite was created; the dialog stays open. */
+function refused() {
+  $q.notify({
+    type: "negative",
+    message: store.error ?? "The invite was not created",
+  });
+}
+
 function addMetadata() {
   if (metaKey.value.trim()) {
     newInviteMetadata.value[metaKey.value.trim()] = metaValue.value;
@@ -784,19 +832,21 @@ async function doCreateInvite() {
       expiresAt: newInviteExpiry.value ? new Date(newInviteExpiry.value) : null,
     },
     { ...newInviteMetadata.value },
+    invitedTo.value?.id,
   );
-  if (invite) {
+  if (!invite) {
+    refused();
+  } else {
     showCreateInviteDialog.value = false;
     $q.notify({ type: "positive", message: `Invite created: ${invite.code}` });
     newInviteMaxUses.value = 1;
     newInviteExpiry.value = null;
     newInviteMetadata.value = {};
+    invitedTo.value = null;
   }
 }
 
-function copyInviteLink(code: string) {
-  // The installation's own registration page, which pre-fills the code.
-  const link = `${window.location.origin}/account/register?invite=${encodeURIComponent(code)}`;
+function copyInviteLink(link: string) {
   copyToClipboard(link).then(() => {
     $q.notify({ type: "positive", message: "Invite link copied" });
   });
@@ -828,9 +878,13 @@ async function doBulkCreate() {
       expiresAt: bulkExpiry.value ? new Date(bulkExpiry.value) : null,
     },
     {},
+    invitedTo.value?.id,
   );
-  if (created.length) {
+  if (!created.length) {
+    refused();
+  } else {
     showBulkDialog.value = false;
+    invitedTo.value = null;
     $q.notify({
       type: "positive",
       message: `${created.length} invite codes generated`,
@@ -846,5 +900,6 @@ onMounted(async () => {
   await readPolicy();
   store.fetchInvites();
   store.fetchRegistrationStats(statsPeriod.value);
+  applications.fetchApplications(ProjectId.system());
 });
 </script>

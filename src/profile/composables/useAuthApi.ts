@@ -610,14 +610,30 @@ export type MagicLinkRequest = WithId<
 >;
 
 /**
- * Mail a sign-in link to `principal`. The installation's own pages open the
- * link; the server reads nothing else from the request.
+ * Whose page a mailed link opens. Without either it is the installation's
+ * own. The server resolves the page from the application's registration: a
+ * request never carries an address.
  */
+export interface MailedLinkTarget {
+  /**
+   * The OAuth client of the application whose own page opens the link. An
+   * application without that page registered is refused.
+   */
+  clientId?: string;
+  /**
+   * The authorization request the page was opened for (its `rd`): the link
+   * opens the requesting application's page when it registers one.
+   */
+  continuation?: string;
+}
+
+/** Mail a sign-in link to `principal`, opening the page of `target`. */
 export async function requestMagicLink(
   principal: string,
+  { clientId = "", continuation = "" }: MailedLinkTarget = {},
 ): Promise<MagicLinkRequest> {
   const { response } = await client().requestMagicLink(
-    { principal, clientId: "", redirectUri: "" },
+    { principal, clientId, continuation },
     { meta: authMeta() },
   );
   return {
@@ -789,6 +805,11 @@ export interface SignInContextAnswer {
   local: boolean;
   /** The issuer admits its federated entry for this request now. */
   federation: boolean;
+  /**
+   * The requesting application's own registration page; without one a user
+   * without an account registers on the installation's.
+   */
+  registrationUrl?: string;
 }
 
 /**
@@ -833,6 +854,7 @@ export async function readSignInContext(
     ...signInOffers(response),
     local: response.admittedBranches.includes(SignInBranch.LOCAL),
     federation: response.admittedBranches.includes(SignInBranch.FEDERATION),
+    registrationUrl: response.registrationUrl,
   };
 }
 
@@ -944,17 +966,15 @@ export async function confirmAccountDeletion(
 
 // ── Password Reset ──
 
-/**
- * Mail a password reset link to `principal`. The installation's own pages
- * open the link; the server reads nothing else from the request.
- */
+/** Mail a password reset link to `principal`, opening the page of `target`. */
 export async function requestPasswordReset(
   principal: string,
+  { clientId = "", continuation = "" }: MailedLinkTarget = {},
 ): Promise<RequestPasswordResetResponse> {
   const { response } = await client().requestPasswordReset({
     principal,
-    clientId: "",
-    redirectUri: "",
+    clientId,
+    continuation,
     captchaToken: "",
   });
   return response;

@@ -48,7 +48,10 @@
       :remembered-logins="logins"
       :register-url="
         offer.registration
-          ? withContinuation('/account/register', route.query)
+          ? withContinuation(
+              context?.registrationUrl ?? '/account/register',
+              route.query,
+            )
           : undefined
       "
       @success="onLoginSuccess"

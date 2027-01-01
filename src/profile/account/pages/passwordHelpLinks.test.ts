@@ -4,15 +4,17 @@ import { flushPromises, shallowMount } from "@vue/test-utils";
 const api = vi.hoisted(() => ({
   getInstanceStatus: vi.fn(),
   getEnrollmentPolicy: vi.fn(),
+  requestPasswordReset: vi.fn(),
 }));
 
 vi.mock("../../index", () => ({
   AdministratorClaim: { UNSPECIFIED: 0, OPEN: 1, CLAIMED: 2 },
   EnrollmentMode: { UNSPECIFIED: 0, OPEN: 1, INVITE_ONLY: 2, ADMIN_ONLY: 3 },
   SidRegistrationForm: { name: "SidRegistrationForm", template: "<form />" },
+  SidPasskeyRegistration: { template: "<form />" },
   getInstanceStatus: api.getInstanceStatus,
   getEnrollmentPolicy: api.getEnrollmentPolicy,
-  requestPasswordReset: vi.fn(),
+  requestPasswordReset: api.requestPasswordReset,
   useLoginSuccess: () => ({ onLoginSuccess: vi.fn() }),
 }));
 
@@ -22,6 +24,7 @@ vi.mock("../../../index", () => ({
 }));
 
 vi.mock("../config", () => ({
+  mailedLinkTarget: (rd: unknown) => ({ continuation: rd }),
   useAccountAuth: () => ({
     login: vi.fn(),
     register: vi.fn(),
@@ -30,7 +33,10 @@ vi.mock("../config", () => ({
 }));
 
 const query: Record<string, string> = {};
-vi.mock("vue-router", () => ({ useRoute: () => ({ query }) }));
+vi.mock("vue-router", () => ({
+  useRoute: () => ({ query }),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 
 import ResetRequestPage from "./ResetRequestPage.vue";
 import RegisterPage from "./RegisterPage.vue";
@@ -71,6 +77,28 @@ describe("sign-in links keep the authorization continuation", () => {
   it("from password help back to sign-in", () => {
     const w = shallowMount(ResetRequestPage, { global: { stubs } });
     expect(linkTo(w, "Back to sign-in")).toBe(withRd("/account/login"));
+  });
+
+  // The reset names the waiting request, so its link opens the page of the
+  // application the user came from.
+  it("from password help into the mailed link", async () => {
+    const w = shallowMount(ResetRequestPage, {
+      global: {
+        stubs: {
+          ...stubs,
+          QForm: {
+            name: "QForm",
+            emits: ["submit"],
+            template: "<form><slot /></form>",
+          },
+        },
+      },
+    });
+    w.findComponent({ name: "QForm" }).vm.$emit("submit");
+    await flushPromises();
+    expect(api.requestPasswordReset).toHaveBeenCalledWith(expect.anything(), {
+      continuation: RD,
+    });
   });
 
   it("from a closed registration back to sign-in", async () => {

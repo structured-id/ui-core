@@ -25,6 +25,30 @@
       </q-card-section>
     </q-card>
 
+    <q-card v-else-if="replaced" flat bordered>
+      <q-card-section>
+        <div class="text-h6">Your password is changed</div>
+      </q-card-section>
+      <q-card-section>
+        <q-btn
+          color="primary"
+          class="full-width"
+          no-caps
+          label="Return to the application"
+          :href="replaced.returnUrl"
+          data-test="return"
+        />
+        <q-btn
+          flat
+          color="primary"
+          class="full-width q-mt-sm"
+          no-caps
+          :label="replaced.sessionId ? 'Go to your account' : 'Sign in'"
+          @click="proceed(replaced)"
+        />
+      </q-card-section>
+    </q-card>
+
     <q-card v-else flat bordered>
       <q-card-section>
         <div class="text-h6">Choose a new password</div>
@@ -82,11 +106,14 @@ type VerifiedReset = Awaited<ReturnType<typeof verifyPasswordReset>>;
 const route = useRoute();
 const router = useRouter();
 const { resetPassword, prewarm } = useAccountAuth();
+type CompletedReset = Awaited<ReturnType<typeof resetPassword>>;
 const { onLoginSuccess } = useLoginSuccess("/account", {
   issuerOrigin: window.location.origin,
 });
 
 const verified = shallowRef<VerifiedReset | null>(null);
+/** The completed reset of a user who can return to the application. */
+const replaced = shallowRef<CompletedReset | null>(null);
 const failure = ref<string | null>(null);
 const password = ref("");
 const confirm = ref("");
@@ -128,6 +155,14 @@ async function open() {
 }
 
 /** A reset that signed the user in continues there; otherwise sign in anew. */
+async function proceed(done: CompletedReset) {
+  if (done.sessionId) {
+    await onLoginSuccess({ sessionId: done.sessionId });
+  } else {
+    await router.push("/account/login");
+  }
+}
+
 async function replace() {
   if (!verified.value) return;
   busy.value = true;
@@ -138,10 +173,10 @@ async function replace() {
       password.value,
       (p) => (progress.value = p.fraction),
     );
-    if (done.sessionId) {
-      await onLoginSuccess({ sessionId: done.sessionId });
+    if (done.returnUrl) {
+      replaced.value = done;
     } else {
-      await router.push("/account/login");
+      await proceed(done);
     }
   } catch (e) {
     error.value = refusalMessage(e, "The password was not replaced");

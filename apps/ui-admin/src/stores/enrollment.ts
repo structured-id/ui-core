@@ -248,9 +248,11 @@ export const useEnrollmentStore = defineStore("enrollment", () => {
     }
   }
 
+  /** An invite; its link opens the page of `applicationId` when given. */
   async function createInvite(
     limits: InviteLimits,
     metadata: Record<string, string>,
+    applicationId?: Invite["applicationId"],
   ): Promise<Invite | null> {
     loading.value = true;
     error.value = null;
@@ -258,6 +260,7 @@ export const useEnrollmentStore = defineStore("enrollment", () => {
       const { response } = await getClient().createInvite({
         ...limitFields(limits),
         metadata,
+        applicationId,
       });
       invites.value.unshift(response);
       invitesTotalCount.value += 1;
@@ -295,6 +298,7 @@ export const useEnrollmentStore = defineStore("enrollment", () => {
     count: number,
     limits: InviteLimits,
     metadata: Record<string, string>,
+    applicationId?: Invite["applicationId"],
   ): Promise<Invite[]> {
     loading.value = true;
     error.value = null;
@@ -303,6 +307,7 @@ export const useEnrollmentStore = defineStore("enrollment", () => {
         count,
         ...limitFields(limits),
         metadata,
+        applicationId,
       });
       invites.value.unshift(...response.invites);
       invitesTotalCount.value += response.invites.length;

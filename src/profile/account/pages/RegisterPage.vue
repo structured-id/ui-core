@@ -11,11 +11,7 @@
       This installation does not accept registration. An administrator creates
       accounts.
       <template #action>
-        <q-btn
-          flat
-          label="Sign in"
-          :to="withContinuation('/account/login', route.query)"
-        />
+        <q-btn flat label="Sign in" :to="loginUrl" />
       </template>
     </q-banner>
 
@@ -30,26 +26,51 @@
       </template>
     </q-banner>
 
-    <sid-registration-form
-      v-else
-      :register-fn="registerAndSignIn"
-      :claim-required="claimRequired"
-      :invite-required="inviteRequired"
-      :initial-invite-code="initialInviteCode"
-      :principal-types="admitted?.principalTypes"
-      :username-min-length="admitted?.usernameMinLength"
-      :login-url="withContinuation('/account/login', route.query)"
-      @success="afterRegistration"
-    />
+    <template v-else>
+      <sid-passkey-registration
+        v-if="withPasskey"
+        :claim-required="claimRequired"
+        :invite-required="inviteRequired"
+        :initial-invite-code="initialInviteCode"
+        @success="onLoginSuccess"
+        @registered="router.push(loginUrl)"
+      />
+      <sid-registration-form
+        v-else
+        :register-fn="registerAndSignIn"
+        :claim-required="claimRequired"
+        :invite-required="inviteRequired"
+        :initial-invite-code="initialInviteCode"
+        :principal-types="admitted?.principalTypes"
+        :username-min-length="admitted?.usernameMinLength"
+        :login-url="loginUrl"
+        @success="afterRegistration"
+      />
+      <q-btn
+        v-if="emailRegisters"
+        flat
+        no-caps
+        color="primary"
+        class="full-width q-mt-sm"
+        data-test="registration-switch"
+        :label="
+          withPasskey
+            ? 'Create an account with a password instead'
+            : 'Create an account with a passkey instead'
+        "
+        @click="withPasskey = !withPasskey"
+      />
+    </template>
   </ceremony-frame>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
-import { useRoute } from "vue-router";
+import { computed, onMounted, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import {
   AdministratorClaim,
   EnrollmentMode,
+  SidPasskeyRegistration,
   SidRegistrationForm,
   getEnrollmentPolicy,
   getInstanceStatus,
@@ -66,6 +87,8 @@ import { withContinuation } from "../continuation";
 import { useAccountAuth } from "../config";
 
 const route = useRoute();
+const router = useRouter();
+const loginUrl = withContinuation("/account/login", route.query);
 const { register, login, prewarm } = useAccountAuth();
 const { onLoginSuccess } = useLoginSuccess("/account", {
   issuerOrigin: window.location.origin,
@@ -83,6 +106,14 @@ const inviteRequired = ref(false);
 const admitted = ref<RegistrationSettings | undefined>(undefined);
 const initialInviteCode =
   typeof route.query.invite === "string" ? route.query.invite : "";
+
+/** Registering with an emailed code and a passkey instead of a password. */
+const withPasskey = ref(false);
+/** That registration takes an email: offered where an email registers. */
+const emailRegisters = computed(
+  () =>
+    claimRequired.value || !!admitted.value?.principalTypes.includes("email"),
+);
 
 /** The sign-in the registration ended with, handed on once the form closes. */
 let signedIn: LoginSuccessResult | null = null;
