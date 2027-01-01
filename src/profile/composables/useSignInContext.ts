@@ -13,7 +13,7 @@
  * the request goes on to the second-factor page with what it still owes.
  */
 import { ref } from "vue";
-import { rpcReason } from "../../utils/rpcRefusal";
+import { refusesTheContinuation } from "./continuationRefusal";
 import { readSignInContext, type SignInContextAnswer } from "./useAuthApi";
 import { holdPendingSignIn } from "../pendingSignIn";
 import { holdSignInStepUp } from "../signInStepUp";
@@ -35,15 +35,6 @@ export type SignInContextState =
 export type ReadSignInContext = (
   continuation: string,
 ) => Promise<SignInContextAnswer>;
-
-/**
- * Whether `e` is the issuer's own answer refusing the continuation: SID
- * states every refusal with its reason (`google.rpc.ErrorInfo`). A failure
- * without one never reached the issuer and is worth a retry.
- */
-function refusesTheContinuation(e: unknown): boolean {
-  return rpcReason(e) !== null;
-}
 
 /**
  * The sign-in page's confirmed request. `rd` gives the page's continuation

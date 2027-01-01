@@ -60,6 +60,12 @@
         "
         @click="withPasskey = !withPasskey"
       />
+      <passkey-page-link
+        v-else-if="passkeyPage"
+        class="q-mt-sm"
+        label="Create an account with a passkey instead"
+        :href="passkeyPage"
+      />
     </template>
   </ceremony-frame>
 </template>
@@ -83,7 +89,9 @@ import {
   type RegistrationSettings,
 } from "../../index";
 import { refusalMessage } from "../../../index";
+import { passkeyPageAddress } from "../passkeyPage";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
+import PasskeyPageLink from "../components/PasskeyPageLink.vue";
 import { withContinuation } from "../continuation";
 import { useAccountAuth } from "../config";
 
@@ -110,17 +118,36 @@ const initialInviteCode =
 
 /** Registering with an emailed code and a passkey instead of a password. */
 const withPasskey = ref(false);
-/** The installation serves passkeys; not assumed before it says so. */
-const servesPasskeys = ref(false);
 /**
- * That registration takes an email and ends in a passkey: offered where an
- * email registers and both the installation and the browser can make one.
+ * Where the installation makes passkeys: on this page, on its own pages, or
+ * nowhere; not assumed before it says so.
  */
-const passkeyRegisters = computed(
+const passkeys = ref<Pick<RegistrationSettings, "passkeys" | "passkeyPages">>({
+  passkeys: false,
+});
+/**
+ * That registration takes an email and ends in a passkey: possible where an
+ * email registers and the browser can make one.
+ */
+const passkeyCanRegister = computed(
   () =>
-    servesPasskeys.value &&
     passkeysSupported() &&
     (claimRequired.value || !!admitted.value?.principalTypes.includes("email")),
+);
+const passkeyRegisters = computed(
+  () => passkeys.value.passkeys && passkeyCanRegister.value,
+);
+/**
+ * The installation's own registration page, where this page's origin admits
+ * no passkey: said before a code is mailed, not after.
+ */
+const passkeyPage = computed(() =>
+  passkeys.value.passkeyPages && passkeyCanRegister.value
+    ? passkeyPageAddress(
+        passkeys.value.passkeyPages.registrationUrl,
+        route.query,
+      )
+    : null,
 );
 
 /** The sign-in the registration ended with, handed on once the form closes. */
@@ -135,17 +162,16 @@ let signedIn: LoginSuccessResult | null = null;
 async function load() {
   state.value = "loading";
   admitted.value = undefined;
-  servesPasskeys.value = false;
+  passkeys.value = { passkeys: false };
   try {
     const status = await getInstanceStatus();
     claimRequired.value = status.claim === AdministratorClaim.OPEN;
     if (claimRequired.value) {
       state.value = "open";
       // Settings that cannot be read leave the claim its password form.
-      servesPasskeys.value = await readRegistrationSettings().then(
-        (settings) => settings.passkeys,
-        () => false,
-      );
+      passkeys.value = await readRegistrationSettings().catch(() => ({
+        passkeys: false,
+      }));
       return;
     }
     const policy = await getEnrollmentPolicy();
@@ -169,7 +195,7 @@ async function load() {
       return;
     }
     admitted.value = settings;
-    servesPasskeys.value = settings.passkeys;
+    passkeys.value = settings;
     state.value = "open";
   } catch (e) {
     unavailableText.value = refusalMessage(

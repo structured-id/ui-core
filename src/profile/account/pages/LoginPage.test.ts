@@ -7,6 +7,7 @@ interface Offer {
   passwordReset: boolean;
   password: boolean;
   passkey: boolean;
+  passkeyPages?: { signInUrl: string; registrationUrl: string };
 }
 
 const page = vi.hoisted(() => ({
@@ -496,6 +497,34 @@ describe("what the sign-in page offers", () => {
     page.answers = [{ ...OPEN, passkey: false }];
     const w = await shown();
     expect(w.find('[data-test="passkey"]').exists()).toBe(false);
+    expect(w.find('[data-test="passkey-page"]').exists()).toBe(false);
+  });
+
+  // What is tested: on a page whose origin admits no passkey, the passkey is
+  // a link to the installation's own page with the waiting request, and the
+  // browser is never asked for one; the password form stays.
+  // Bug prevented: a passkey prompt on an application's own page whose
+  // answer the installation always refuses.
+  it("links the page that uses a passkey where this one cannot", async () => {
+    page.answers = [
+      {
+        ...OPEN,
+        passkey: false,
+        passkeyPages: {
+          signInUrl: "https://login.example.com/account/login",
+          registrationUrl: "https://login.example.com/account/register",
+        },
+      },
+    ];
+    const w = await shown();
+    expect(w.find('[data-test="passkey"]').exists()).toBe(false);
+    expect(w.findComponent({ name: "PasskeyPageLink" }).props("href")).toBe(
+      `https://login.example.com/account/login?rd=${encodeURIComponent(RD)}`,
+    );
+    expect(page.offerPasskey).not.toHaveBeenCalled();
+    expect(
+      w.findComponent({ name: "SidLoginForm" }).props("passwordSignIn"),
+    ).toBe(true);
   });
 });
 

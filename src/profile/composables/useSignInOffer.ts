@@ -6,13 +6,15 @@
  * issuer's handlers enforce the same policy whatever the page shows.
  *
  * Nothing here is about a particular account: the answer is the same for
- * every visitor, so a shown form reveals no account's existence or factors.
+ * every visitor of this page, so a shown form reveals no account's existence
+ * or factors.
  *
  * The offer has no assumed value. Until the issuer answers there is none,
  * and an issuer that does not answer leaves none: the page shows that state
  * instead of a form the issuer never stated.
  */
 import { ref } from "vue";
+import type { PasskeyPages } from "@structured-id/proto/sid/v1/ui/public_settings";
 import { PublicUiSettingsServiceClient } from "@structured-id/proto/sid/v1/ui/public_settings.client";
 import { getTransport } from "../../index";
 import { PASSKEY_METHOD, PASSWORD_METHOD } from "./signInMethods";
@@ -25,8 +27,13 @@ export interface SignInOffer {
   passwordReset: boolean;
   /** The issuer offers sign-in with a password. */
   password: boolean;
-  /** The issuer offers sign-in with a passkey. */
+  /** A passkey can be used on this page: the issuer admits its origin. */
   passkey: boolean;
+  /**
+   * The issuer's own pages a passkey is used and made on, where this page
+   * runs no ceremony but they do.
+   */
+  passkeyPages?: PasskeyPages;
 }
 
 /** The call the page makes; the sign-in surface's issuer by default. */
@@ -46,6 +53,7 @@ export function signInOfferApi(): SignInOfferApi {
         passwordReset: response.passwordResetOpen,
         password: response.signInMethods.includes(PASSWORD_METHOD),
         passkey: response.signInMethods.includes(PASSKEY_METHOD),
+        passkeyPages: response.passkeyPages,
       };
     },
   };

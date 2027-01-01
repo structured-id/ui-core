@@ -2,9 +2,15 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { setActivePinia, createPinia } from "pinia";
 import { createApp, defineComponent } from "vue";
 import { createRouter, createMemoryHistory } from "vue-router";
+import { RpcError } from "@protobuf-ts/runtime-rpc";
+import { base64encode } from "@protobuf-ts/runtime";
+import { Any } from "@structured-id/proto/google/protobuf/any";
+import { Status } from "@structured-id/proto/google/rpc/status";
+import { ErrorInfo } from "@structured-id/proto/google/rpc/error_details";
 import { StepUpMethod } from "@structured-id/proto/sid/v1/authn/auth";
 import {
   SECOND_FACTOR_PATH,
+  SIGN_IN_RETURN_PATH,
   authorizationContinuation,
   useLoginSuccess,
 } from "./useLoginSuccess";
@@ -32,6 +38,7 @@ async function withApp<T>(
       { path: "/account", component: { template: "<div />" } },
       { path: "/admin", component: { template: "<div />" } },
       { path: SECOND_FACTOR_PATH, component: { template: "<div />" } },
+      { path: SIGN_IN_RETURN_PATH, component: { template: "<div />" } },
     ],
   });
   await router.push(at);
@@ -54,6 +61,15 @@ async function withApp<T>(
   app.mount(document.createElement("div"));
 
   return { result: result!, router };
+}
+
+/** A refusal as SID states it: a status with its reason. */
+function refusal(reason: string, code = "FAILED_PRECONDITION"): RpcError {
+  const info = ErrorInfo.create({ domain: "structured.id", reason });
+  const status = Status.create({ details: [Any.pack(info, ErrorInfo)] });
+  return new RpcError("refused", code, {
+    "grpc-status-details-bin": base64encode(Status.toBinary(status)),
+  });
 }
 
 const ISSUER = "https://sid.example.com";
@@ -182,8 +198,14 @@ describe("useLoginSuccess (BFF cookie mode)", () => {
   it("ignores an rd it did not validate", async () => {
     mockCheckBffSession.mockResolvedValue(null);
     const leaveTo = vi.fn();
+    const readContext = vi.fn().mockRejectedValue(refusal("INVALID_STATE"));
     const { result, router } = await withApp(
-      () => useLoginSuccess("/account", { issuerOrigin: ISSUER, leaveTo }),
+      () =>
+        useLoginSuccess("/account", {
+          issuerOrigin: ISSUER,
+          leaveTo,
+          readContext,
+        }),
       `/login?rd=${encodeURIComponent("https://evil.example.com/")}`,
     );
 
@@ -248,12 +270,56 @@ describe("useLoginSuccess (BFF cookie mode)", () => {
     expect(router.currentRoute.value.path).toBe("/login");
   });
 
+  // What is tested: an installation that gives no answer refused nothing. The
+  // completed sign-in waits on the return page with its request and the
+  // issuer's route, and the read repeated there alone returns to it.
+  // Bug prevented: a short outage right after the sign-in left the user in
+  // the account pages with the application's request lost.
+  it("keeps the request while the installation gives no answer", async () => {
+    for (const unanswered of [
+      new RpcError("fetch failed", "UNAVAILABLE"),
+      refusal("DEPENDENCY_UNAVAILABLE", "UNAVAILABLE"),
+    ]) {
+      const leaveTo = vi.fn();
+      const readContext = vi
+        .fn()
+        .mockRejectedValueOnce(unanswered)
+        .mockRejectedValueOnce(unanswered)
+        .mockResolvedValueOnce({ issuer: ISSUER });
+      const { result, router } = await withApp(
+        () =>
+          useLoginSuccess("/account", {
+            issuerOrigin: "https://app.example.com",
+            leaveTo,
+            readContext,
+          }),
+        `/login?route=%2Fi%2F0123abcd&rd=${encodeURIComponent(CONTINUATION)}`,
+      );
+
+      await result.onLoginSuccess();
+      expect(router.currentRoute.value.path).toBe(SIGN_IN_RETURN_PATH);
+      expect(router.currentRoute.value.query).toEqual({
+        rd: CONTINUATION,
+        route: "/i/0123abcd",
+      });
+      expect(readContext).toHaveBeenCalledOnce();
+
+      expect(await result.returnToRequest()).toBe(false);
+      expect(leaveTo).not.toHaveBeenCalled();
+      expect(router.currentRoute.value.path).toBe(SIGN_IN_RETURN_PATH);
+
+      expect(await result.returnToRequest()).toBe(true);
+      expect(leaveTo).toHaveBeenCalledExactlyOnceWith(CONTINUATION);
+    }
+    expect(mockCheckBffSession).not.toHaveBeenCalled();
+  });
+
   // The same request refused by the installation is another server's: it is
-  // not followed.
+  // not followed, and not asked about again.
   it("follows no request at another origin the installation refuses", async () => {
     mockCheckBffSession.mockResolvedValue(null);
     const leaveTo = vi.fn();
-    const readContext = vi.fn().mockRejectedValue(new Error("refused"));
+    const readContext = vi.fn().mockRejectedValue(refusal("INVALID_STATE"));
     const { result, router } = await withApp(
       () =>
         useLoginSuccess("/account", {
@@ -283,7 +349,7 @@ describe("useLoginSuccess (BFF cookie mode)", () => {
       ["javascript:alert(1)", 0],
     ] as const) {
       const leaveTo = vi.fn();
-      const readContext = vi.fn().mockRejectedValue(new Error("refused"));
+      const readContext = vi.fn().mockRejectedValue(refusal("INVALID_STATE"));
       const { result, router } = await withApp(
         () =>
           useLoginSuccess("/account", {

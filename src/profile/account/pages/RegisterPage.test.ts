@@ -320,6 +320,36 @@ describe("RegisterPage", () => {
     },
   );
 
+  // What is tested: on a page whose origin admits no passkey, registering
+  // with one leads to the installation's own page, the request and the
+  // invitation kept; no code is mailed here first.
+  // Bug prevented: a user who confirmed the mailed code on an application's
+  // page and then could create no passkey there.
+  it("leads to the page that makes a passkey where this one cannot", async () => {
+    api.getInstanceStatus.mockResolvedValue({ claim: 2 });
+    api.getEnrollmentPolicy.mockResolvedValue({ mode: 2 });
+    api.readRegistrationSettings.mockResolvedValue({
+      open: false,
+      principalTypes: ["email"],
+      usernameMinLength: undefined,
+      passkeys: false,
+      passkeyPages: {
+        signInUrl: "https://login.example.com/account/login",
+        registrationUrl: "https://login.example.com/account/register",
+      },
+    });
+    query.invite = "ABCD1234";
+    query.rd = "https://sid.example.com/oauth2/authorize?client_id=a";
+    const w = mountPage();
+    await flushPromises();
+
+    expect(form(w).exists()).toBe(true);
+    expect(w.find('[data-test="registration-switch"]').exists()).toBe(false);
+    expect(w.findComponent({ name: "PasskeyPageLink" }).props("href")).toBe(
+      `https://login.example.com/account/register?rd=${encodeURIComponent(query.rd)}&invite=ABCD1234`,
+    );
+  });
+
   // The first administrator may register with a code and a passkey too.
   it("offers the claim a passkey where the installation serves them", async () => {
     api.getInstanceStatus.mockResolvedValue({ claim: 1 });

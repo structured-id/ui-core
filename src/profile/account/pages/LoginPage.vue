@@ -95,6 +95,11 @@
             {{ passkeyError }}
           </q-banner>
         </template>
+        <passkey-page-link
+          v-else-if="offer.passkeyPages"
+          :href="passkeyPageAddress(offer.passkeyPages.signInUrl, route.query)"
+          :class="offer.password ? 'q-mt-md' : undefined"
+        />
         <!-- A third-party CAPTCHA the issuer asks a sign-in to pass. -->
         <div ref="captchaBox" class="q-mt-md" data-test="captcha" />
       </template>
@@ -126,7 +131,9 @@ import {
   useSignInContext,
   useSignInOffer,
 } from "../../index";
+import { passkeyPageAddress } from "../passkeyPage";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
+import PasskeyPageLink from "../components/PasskeyPageLink.vue";
 import SignInConnectionList from "../components/SignInConnectionList.vue";
 import { useAccountAuth } from "../config";
 import { accountSitePrefix } from "../surfaces";

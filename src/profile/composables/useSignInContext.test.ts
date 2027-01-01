@@ -25,7 +25,7 @@ const CONFIRMED: SignInContextAnswer = {
 };
 
 /** A refusal as SID states it: a status with its reason. */
-function refusal(reason: string): RpcError {
+function refusal(reason: string, code = "FAILED_PRECONDITION"): RpcError {
   const status = Status.toBinary(
     Status.create({
       code: 9,
@@ -38,7 +38,7 @@ function refusal(reason: string): RpcError {
       ],
     }),
   );
-  return new RpcError("refused", "FAILED_PRECONDITION", {
+  return new RpcError("refused", code, {
     "grpc-status-details-bin": base64encode(status),
   });
 }
@@ -72,6 +72,19 @@ describe("reading the request a sign-in page completes", () => {
     await load();
     expect(read).not.toHaveBeenCalled();
     expect(state.value).toBe("direct");
+  });
+
+  // What is tested: an issuer that says it cannot answer now refused
+  // nothing, though it names a reason.
+  // Bug prevented: a short outage of the installation's store shown as a
+  // request that is no longer valid.
+  it("offers a retry when the issuer cannot answer now", async () => {
+    const read = vi
+      .fn()
+      .mockRejectedValue(refusal("DEPENDENCY_UNAVAILABLE", "UNAVAILABLE"));
+    const { state, load } = useSignInContext(() => RD, read);
+    await load();
+    expect(state.value).toBe("failed");
   });
 
   // What is tested: the issuer's refusal is final, a transport failure is

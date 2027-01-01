@@ -84,6 +84,11 @@ export function accountRoutes(pages: AccountPage[] = []): RouteRecordRaw[] {
       () => import("./pages/StepUpPage.vue"),
     ),
     ceremony(
+      "/account/login/return",
+      "sign-in-return",
+      () => import("./pages/SignInReturnPage.vue"),
+    ),
+    ceremony(
       ACCOUNT_PATHS.registration,
       "register",
       () => import("./pages/RegisterPage.vue"),
