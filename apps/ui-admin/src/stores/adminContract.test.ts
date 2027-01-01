@@ -9,7 +9,7 @@ import { RpcError } from "@protobuf-ts/runtime-rpc";
 
 const mocks = vi.hoisted(() => ({
   sendTestNotification: vi.fn(),
-  testEmailConnection: vi.fn(),
+  sendTestEmail: vi.fn(),
   listRoleAssignments: vi.fn(),
 }));
 
@@ -26,7 +26,7 @@ vi.mock("@structured-id/proto/sid/v1/admin/notifications.client", () => ({
 
 vi.mock("@structured-id/proto/sid/v1/admin/settings.client", () => ({
   RealmServiceClient: class {
-    testEmailConnection = mocks.testEmailConnection;
+    sendTestEmail = mocks.sendTestEmail;
   },
   FeatureServiceClient: class {},
 }));
@@ -100,20 +100,20 @@ describe("test notification send", () => {
   });
 });
 
-describe("email connection test", () => {
-  it("resolves when the provider answers", async () => {
-    mocks.testEmailConnection.mockResolvedValue({ response: {} });
+describe("test email", () => {
+  it("resolves when the provider accepts the message", async () => {
+    mocks.sendTestEmail.mockResolvedValue({ response: {} });
     const store = useSettingsStore();
-    await expect(store.testEmailConnection()).resolves.toBeUndefined();
+    await expect(store.sendTestEmail()).resolves.toBeUndefined();
     expect(store.error).toBeNull();
   });
 
-  it("reports the refusal's text when the provider is refused", async () => {
-    mocks.testEmailConnection.mockRejectedValue(
+  it("reports the refusal's text when the message is refused", async () => {
+    mocks.sendTestEmail.mockRejectedValue(
       refusal("The email provider did not answer."),
     );
     const store = useSettingsStore();
-    await expect(store.testEmailConnection()).rejects.toBeInstanceOf(RpcError);
+    await expect(store.sendTestEmail()).rejects.toBeInstanceOf(RpcError);
     expect(store.error).toBe("The email provider did not answer.");
   });
 });

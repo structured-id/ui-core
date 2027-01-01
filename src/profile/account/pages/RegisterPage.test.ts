@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   register: vi.fn(),
   login: vi.fn(),
   onLoginSuccess: vi.fn(),
+  passkeysSupported: vi.fn(),
 }));
 
 vi.mock("../../index", () => ({
@@ -35,8 +36,15 @@ vi.mock("../../index", () => ({
     emits: ["success"],
     template: "<form />",
   },
+  SidPasskeyRegistration: {
+    name: "SidPasskeyRegistration",
+    props: ["claimRequired", "inviteRequired", "initialInviteCode"],
+    emits: ["success", "registered"],
+    template: "<form />",
+  },
   getInstanceStatus: api.getInstanceStatus,
   getEnrollmentPolicy: api.getEnrollmentPolicy,
+  passkeysSupported: api.passkeysSupported,
   readRegistrationSettings: api.readRegistrationSettings,
   useLoginSuccess: () => ({ onLoginSuccess: api.onLoginSuccess }),
 }));
@@ -54,7 +62,11 @@ vi.mock("../config", () => ({
 }));
 
 const query: Record<string, string> = {};
-vi.mock("vue-router", () => ({ useRoute: () => ({ query }) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock("vue-router", () => ({
+  useRoute: () => ({ query }),
+  useRouter: () => ({ push }),
+}));
 
 import RegisterPage from "./RegisterPage.vue";
 
@@ -80,12 +92,14 @@ describe("RegisterPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     for (const k of Object.keys(query)) delete query[k];
+    api.passkeysSupported.mockReturnValue(true);
     // A self-hosted installation's open registration, unless a case says
     // otherwise.
     api.readRegistrationSettings.mockResolvedValue({
       open: true,
       principalTypes: ["email", "phone", "username"],
       usernameMinLength: 3,
+      passkeys: true,
     });
   });
 
@@ -158,15 +172,27 @@ describe("RegisterPage", () => {
   });
 
   // The claim registration is a scenario of its own: the first administrator
-  // registers by the claim's rules, and the settings are not read for it.
-  it("keeps the claim registration's own admission", async () => {
-    api.getInstanceStatus.mockResolvedValue({ claim: 1 });
-    const w = mountPage();
-    await flushPromises();
+  // registers by the claim's rules. The published admission neither limits
+  // its form nor, when it cannot be read, closes it.
+  it.each([
+    [
+      "published",
+      () =>
+        Promise.resolve({ open: false, principalTypes: [], passkeys: true }),
+    ],
+    ["unread", () => Promise.reject(new Error("UNAVAILABLE"))],
+  ])(
+    "keeps the claim registration's own admission (%s settings)",
+    async (_name, answer) => {
+      api.getInstanceStatus.mockResolvedValue({ claim: 1 });
+      api.readRegistrationSettings.mockImplementation(answer);
+      const w = mountPage();
+      await flushPromises();
 
-    expect(form(w).props("claimRequired")).toBe(true);
-    expect(api.readRegistrationSettings).not.toHaveBeenCalled();
-  });
+      expect(form(w).props("claimRequired")).toBe(true);
+      expect(form(w).props("principalTypes")).toBeUndefined();
+    },
+  );
 
   // While the installation waits for its first administrator, the claim
   // token alone admits a registration: the policy is not even read.
@@ -231,6 +257,122 @@ describe("RegisterPage", () => {
 
     expect(form(w).exists()).toBe(false);
     expect(w.text()).toContain("cannot be reached");
+  });
+
+  // An invited user can register with an emailed code and a passkey instead of
+  // a password; the invite carries over. An account created without a session
+  // signs in on the page that keeps the waiting request.
+  it("registers with an emailed code and a passkey on request", async () => {
+    api.getInstanceStatus.mockResolvedValue({ claim: 2 });
+    api.getEnrollmentPolicy.mockResolvedValue({ mode: 2 });
+    query.invite = "ABCD1234";
+    query.rd = "https://sid.example.com/oauth2/authorize?client_id=a";
+    const w = mountPage();
+    await flushPromises();
+    const passkey = () => w.findComponent({ name: "SidPasskeyRegistration" });
+    expect(form(w).exists()).toBe(true);
+    expect(passkey().exists()).toBe(false);
+
+    await w.find('[data-test="registration-switch"]').trigger("click");
+
+    expect(form(w).exists()).toBe(false);
+    expect(passkey().props("inviteRequired")).toBe(true);
+    expect(passkey().props("initialInviteCode")).toBe("ABCD1234");
+
+    const signedIn = { sessionId: "s", expiresIn: 600 };
+    passkey().vm.$emit("success", signedIn);
+    expect(api.onLoginSuccess).toHaveBeenCalledWith(signedIn);
+
+    passkey().vm.$emit("registered");
+    expect(push).toHaveBeenCalledWith(
+      `/account/login?rd=${encodeURIComponent(query.rd)}`,
+    );
+  });
+
+  // The registration ends in a passkey: it is offered only where both the
+  // installation and the browser can make one. An installation reached at an
+  // IP address publishes none even over HTTPS. The password form stays.
+  // Bug prevented: a way offered that the installation refuses at its start,
+  // or that the browser cannot finish after the code was mailed.
+  it.each([
+    ["an open registration", 2, 1, { passkeys: false }, true],
+    ["an invitation", 2, 2, { passkeys: false, open: false }, true],
+    ["the claim", 1, 0, { passkeys: false }, true],
+    ["a browser without passkeys", 2, 1, { passkeys: true }, false],
+    ["the claim in such a browser", 1, 0, { passkeys: true }, false],
+  ])(
+    "offers only the password where no passkey can be made: %s",
+    async (_name, claim, mode, published, supported) => {
+      api.getInstanceStatus.mockResolvedValue({ claim });
+      api.getEnrollmentPolicy.mockResolvedValue({ mode });
+      api.passkeysSupported.mockReturnValue(supported);
+      api.readRegistrationSettings.mockResolvedValue({
+        open: true,
+        principalTypes: ["email"],
+        usernameMinLength: undefined,
+        ...published,
+      });
+      const w = mountPage();
+      await flushPromises();
+
+      expect(form(w).exists()).toBe(true);
+      expect(w.find('[data-test="registration-switch"]').exists()).toBe(false);
+    },
+  );
+
+  // What is tested: on a page whose origin admits no passkey, registering
+  // with one leads to the installation's own page, the request and the
+  // invitation kept; no code is mailed here first.
+  // Bug prevented: a user who confirmed the mailed code on an application's
+  // page and then could create no passkey there.
+  it("leads to the page that makes a passkey where this one cannot", async () => {
+    api.getInstanceStatus.mockResolvedValue({ claim: 2 });
+    api.getEnrollmentPolicy.mockResolvedValue({ mode: 2 });
+    api.readRegistrationSettings.mockResolvedValue({
+      open: false,
+      principalTypes: ["email"],
+      usernameMinLength: undefined,
+      passkeys: false,
+      passkeyPages: {
+        signInUrl: "https://login.example.com/account/login",
+        registrationUrl: "https://login.example.com/account/register",
+      },
+    });
+    query.invite = "ABCD1234";
+    query.rd = "https://sid.example.com/oauth2/authorize?client_id=a";
+    const w = mountPage();
+    await flushPromises();
+
+    expect(form(w).exists()).toBe(true);
+    expect(w.find('[data-test="registration-switch"]').exists()).toBe(false);
+    expect(w.findComponent({ name: "PasskeyPageLink" }).props("href")).toBe(
+      `https://login.example.com/account/register?rd=${encodeURIComponent(query.rd)}&invite=ABCD1234`,
+    );
+  });
+
+  // The first administrator may register with a code and a passkey too.
+  it("offers the claim a passkey where the installation serves them", async () => {
+    api.getInstanceStatus.mockResolvedValue({ claim: 1 });
+    const w = mountPage();
+    await flushPromises();
+    expect(w.find('[data-test="registration-switch"]').exists()).toBe(true);
+  });
+
+  // The code is mailed: where no email registers, the way is not offered.
+  it("offers no emailed code where an email does not register", async () => {
+    api.getInstanceStatus.mockResolvedValue({ claim: 2 });
+    api.getEnrollmentPolicy.mockResolvedValue({ mode: 1 });
+    api.readRegistrationSettings.mockResolvedValue({
+      open: true,
+      principalTypes: ["username"],
+      usernameMinLength: 3,
+      passkeys: true,
+    });
+    const w = mountPage();
+    await flushPromises();
+
+    expect(form(w).exists()).toBe(true);
+    expect(w.find('[data-test="registration-switch"]').exists()).toBe(false);
   });
 
   // The new account signs in with the same password, and the sign-in (with

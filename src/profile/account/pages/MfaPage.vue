@@ -7,7 +7,36 @@
       </template>
     </q-banner>
 
-    <q-card v-else-if="passkeyOwed" flat bordered data-test="passkey-owed">
+    <sid-sign-in-pending
+      v-else-if="!placeKnown"
+      title="Second factor"
+      :failed="placeFailed"
+      @retry="readPlace"
+    />
+
+    <q-card
+      v-else-if="passkeyOwed && !passkeyHere && passkeyPage"
+      flat
+      bordered
+      data-test="passkey-elsewhere"
+    >
+      <q-card-section>
+        <div class="text-h6">Finish with your passkey</div>
+        <div class="text-body2 text-grey-7">
+          This account signs in with a passkey, which this page cannot use.
+        </div>
+      </q-card-section>
+      <q-card-section>
+        <passkey-page-link :href="passkeyPage" />
+      </q-card-section>
+    </q-card>
+
+    <q-card
+      v-else-if="passkeyOwed && passkeyHere"
+      flat
+      bordered
+      data-test="passkey-owed"
+    >
       <q-card-section>
         <div class="text-h6">
           {{ assertionOwed ? "Sign in with your passkey" : "Add a passkey" }}
@@ -112,16 +141,22 @@
       </template>
     </q-banner>
 
-    <sid-mfa-challenge
-      v-else
-      ref="challenge"
-      title="Second factor"
-      subtitle="Confirm it is you to finish signing in"
-      :methods="methods"
-      @select-method="onSelect"
-      @submit-totp="verify(verifyTotp, $event)"
-      @submit-recovery="verify(verifyRecoveryCode, $event)"
-    />
+    <template v-else>
+      <sid-mfa-challenge
+        ref="challenge"
+        title="Second factor"
+        subtitle="Confirm it is you to finish signing in"
+        :methods="methods"
+        @select-method="onSelect"
+        @submit-totp="verify(verifyTotp, $event)"
+        @submit-recovery="verify(verifyRecoveryCode, $event)"
+      />
+      <passkey-page-link
+        v-if="passkeyPage"
+        :href="passkeyPage"
+        class="q-mt-md"
+      />
+    </template>
   </ceremony-frame>
 </template>
 
@@ -133,6 +168,7 @@ import { StepUpMethod } from "@structured-id/proto/sid/v1/authn/auth";
 import { base32, otpauthUri } from "@structured-id/proto/totp";
 import {
   SidMfaChallenge,
+  SidSignInPending,
   factorStepFailure,
   finishTotpEnrollment,
   pendingSignIn,
@@ -146,7 +182,9 @@ import {
 } from "../../index";
 import { refusalMessage } from "../../../index";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
+import PasskeyPageLink from "../components/PasskeyPageLink.vue";
 import { withContinuation } from "../continuation";
+import { usePasskeyPlace } from "../passkeyPage";
 
 const route = useRoute();
 /** The sign-in page, for the same request or console page. */
@@ -185,9 +223,8 @@ const OFFERED: Partial<Record<StepUpMethod, MfaMethod>> = {
   },
 };
 
-const methods = computed<MfaMethod[]>(() =>
-  (pending?.secondFactors ?? []).flatMap((m) => OFFERED[m] ?? []),
-);
+/** The account's factors this application has a step for. */
+const factors = (pending?.secondFactors ?? []).flatMap((m) => OFFERED[m] ?? []);
 
 /**
  * The passkey the sign-in completes with. It owes the assertion alone when
@@ -203,8 +240,7 @@ const {
   assertPasskey,
 } = useSignInPasskeyStep(
   onLoginSuccess,
-  methods.value.length > 0 &&
-    methods.value.every((method) => method.type === "webauthn"),
+  factors.length > 0 && factors.every((factor) => factor.type === "webauthn"),
 );
 /**
  * The sign-in owes a passkey step: the registration its policy requires of
@@ -216,6 +252,24 @@ const passkeyOwed = ref(
     (!!pending &&
       pending.secondFactors.length === 0 &&
       pending.enrollableFactors.includes(StepUpMethod.WEBAUTHN)),
+);
+/**
+ * Where a passkey this sign-in takes is used: here, or on the installation's
+ * own page, which goes on with the same request.
+ */
+const {
+  known: placeKnown,
+  failed: placeFailed,
+  load: readPlace,
+  here: passkeyHere,
+  elsewhere: passkeyPage,
+} = usePasskeyPlace(
+  () =>
+    passkeyOwed.value || factors.some((factor) => factor.type === "webauthn"),
+);
+/** The factors to choose from on this page. */
+const methods = computed<MfaMethod[]>(() =>
+  factors.filter((factor) => factor.type !== "webauthn" || passkeyHere.value),
 );
 /** The account has no factor yet and may enroll an authenticator first. */
 const enrolling = ref(

@@ -127,7 +127,15 @@
       <slot name="links">
         <div v-if="registerUrl" class="text-center q-mt-md text-body2">
           {{ noAccountText }}
-          <router-link :to="registerUrl" class="text-primary">
+          <!-- An application's own registration page is not a route here. -->
+          <a
+            v-if="/^https?:/.test(registerUrl)"
+            :href="registerUrl"
+            class="text-primary"
+          >
+            {{ registerLinkText }}
+          </a>
+          <router-link v-else :to="registerUrl" class="text-primary">
             {{ registerLinkText }}
           </router-link>
         </div>

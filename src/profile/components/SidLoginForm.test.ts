@@ -84,6 +84,17 @@ describe("SidLoginForm", () => {
     expect(w.text()).toContain("Custom Footer");
   });
 
+  // A registration page on another origin is no route of this application:
+  // a router link to it would open a path of this one.
+  it("links an application's own registration page by its address", () => {
+    const registerUrl = "https://app.example.net/join";
+    const own = mountLogin({ registerUrl });
+    expect(own.find(`a[href="${registerUrl}"]`).exists()).toBe(true);
+
+    const here = mountLogin({ registerUrl: "/account/register" });
+    expect(here.find('a[to="/account/register"]').exists()).toBe(true);
+  });
+
   it("shows zero-knowledge explainer", () => {
     const w = mountLogin();
     expect(w.text()).toContain("Your password never leaves this device");

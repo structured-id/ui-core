@@ -1,7 +1,31 @@
 <template>
   <ceremony-frame>
+    <sid-sign-in-pending
+      v-if="!placeKnown"
+      title="Confirm it is you"
+      :failed="placeFailed"
+      @retry="readPlace"
+    />
+
+    <q-card
+      v-else-if="methods.length === 0 && passkeyPage"
+      flat
+      bordered
+      data-test="passkey-elsewhere"
+    >
+      <q-card-section>
+        <div class="text-h6">Confirm it is you</div>
+        <div class="text-body2 text-grey-7">
+          This application asks for your passkey, which this page cannot use.
+        </div>
+      </q-card-section>
+      <q-card-section>
+        <passkey-page-link :href="passkeyPage" />
+      </q-card-section>
+    </q-card>
+
     <q-banner
-      v-if="methods.length === 0"
+      v-else-if="methods.length === 0"
       class="bg-grey-3"
       rounded
       data-test="no-step-up"
@@ -17,18 +41,24 @@
       </template>
     </q-banner>
 
-    <sid-mfa-challenge
-      v-else
-      ref="challenge"
-      title="Confirm it is you"
-      subtitle="This application asks for a stronger sign-in"
-      :methods="methods"
-      @select-method="onSelect"
-      @submit-totp="verify(StepUpMethod.TOTP, { totpCode: $event })"
-      @submit-recovery="
-        verify(StepUpMethod.RECOVERY_CODE, { recoveryCode: $event })
-      "
-    />
+    <template v-else>
+      <sid-mfa-challenge
+        ref="challenge"
+        title="Confirm it is you"
+        subtitle="This application asks for a stronger sign-in"
+        :methods="methods"
+        @select-method="onSelect"
+        @submit-totp="verify(StepUpMethod.TOTP, { totpCode: $event })"
+        @submit-recovery="
+          verify(StepUpMethod.RECOVERY_CODE, { recoveryCode: $event })
+        "
+      />
+      <passkey-page-link
+        v-if="passkeyPage"
+        :href="passkeyPage"
+        class="q-mt-md"
+      />
+    </template>
   </ceremony-frame>
 </template>
 
@@ -37,6 +67,7 @@ import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
 import {
   SidMfaChallenge,
+  SidSignInPending,
   StepUpMethod,
   completeStepUp,
   factorStepFailure,
@@ -47,7 +78,9 @@ import {
   type MfaMethod,
 } from "../../index";
 import { withContinuation } from "../continuation";
+import { usePasskeyPlace } from "../passkeyPage";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
+import PasskeyPageLink from "../components/PasskeyPageLink.vue";
 
 const route = useRoute();
 
@@ -84,8 +117,21 @@ const OFFERED: Partial<Record<StepUpMethod, MfaMethod>> = {
 
 // Exactly the methods the issuer offered this session for the request,
 // with its CSRF token; nothing is offered without that offer.
+const allowed = (signInStepUp()?.allowedMethods ?? []).flatMap(
+  (m) => OFFERED[m] ?? [],
+);
+
+// A passkey among them is used here, or on the installation's own page,
+// which goes on with the same request.
+const {
+  known: placeKnown,
+  failed: placeFailed,
+  load: readPlace,
+  here: passkeyHere,
+  elsewhere: passkeyPage,
+} = usePasskeyPlace(() => allowed.some((method) => method.type === "webauthn"));
 const methods = computed<MfaMethod[]>(() =>
-  (signInStepUp()?.allowedMethods ?? []).flatMap((m) => OFFERED[m] ?? []),
+  allowed.filter((method) => method.type !== "webauthn" || passkeyHere.value),
 );
 
 const challenge = ref<InstanceType<typeof SidMfaChallenge> | null>(null);

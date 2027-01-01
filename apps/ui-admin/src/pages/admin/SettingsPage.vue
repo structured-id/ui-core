@@ -377,194 +377,7 @@
 
       <!-- ══════════════════════════════════════════ Email ══════ -->
       <q-tab-panel name="email" class="q-pa-none">
-        <q-card flat bordered v-if="emailForm">
-          <q-card-section>
-            <div class="text-h6">SMTP Configuration</div>
-          </q-card-section>
-          <q-separator />
-          <q-card-section>
-            <div class="row q-col-gutter-md">
-              <div class="col-12 col-md-8">
-                <q-input
-                  v-model="emailForm.smtpHost"
-                  label="SMTP Host"
-                  filled
-                  class="q-mb-md"
-                />
-              </div>
-              <div class="col-12 col-md-4">
-                <q-input
-                  v-model.number="emailForm.smtpPort"
-                  label="Port"
-                  type="number"
-                  filled
-                  class="q-mb-md"
-                />
-              </div>
-              <div class="col-12 col-md-6">
-                <q-input
-                  v-model="emailForm.fromAddress"
-                  label="From Address"
-                  filled
-                  class="q-mb-md"
-                />
-              </div>
-              <div class="col-12 col-md-6">
-                <q-input
-                  v-model="emailForm.fromDisplayName"
-                  label="From Display Name"
-                  filled
-                  class="q-mb-md"
-                />
-              </div>
-              <div class="col-12 col-md-6">
-                <q-input
-                  v-model="emailForm.replyTo"
-                  label="Reply-To"
-                  filled
-                  class="q-mb-md"
-                />
-              </div>
-              <div class="col-12 col-md-6">
-                <q-select
-                  v-model="emailForm.encryption"
-                  label="Encryption"
-                  :options="encryptionOptions"
-                  emit-value
-                  map-options
-                  filled
-                  class="q-mb-md"
-                />
-              </div>
-              <div class="col-12 col-md-6">
-                <q-select
-                  :model-value="emailForm.authType"
-                  @update:model-value="switchEmailAuthType"
-                  data-test="email-auth-type"
-                  label="Authentication"
-                  :options="smtpAuthOptions"
-                  emit-value
-                  map-options
-                  filled
-                  class="q-mb-md"
-                />
-              </div>
-              <template
-                v-if="emailForm.authType === SmtpAuthType.USERNAME_PASSWORD"
-              >
-                <div class="col-12 col-md-6">
-                  <q-input
-                    v-model="emailForm.username"
-                    label="Username"
-                    filled
-                    class="q-mb-md"
-                  />
-                </div>
-                <div class="col-12 col-md-6">
-                  <q-input
-                    v-model="emailForm.password"
-                    label="Password"
-                    type="password"
-                    filled
-                    class="q-mb-md"
-                  />
-                </div>
-              </template>
-              <template v-if="emailForm.authType === SmtpAuthType.XOAUTH2">
-                <div class="col-12 col-md-6">
-                  <q-select
-                    :model-value="emailForm.xoauth2Provider"
-                    @update:model-value="switchXoauth2Provider"
-                    data-test="email-xoauth2-provider"
-                    label="OAuth2 provider"
-                    :options="xoauth2ProviderOptions"
-                    emit-value
-                    map-options
-                    filled
-                    class="q-mb-md"
-                  />
-                </div>
-                <div class="col-12 col-md-6">
-                  <q-input
-                    v-model="emailForm.username"
-                    label="Sending mailbox"
-                    filled
-                    class="q-mb-md"
-                  />
-                </div>
-                <div class="col-12 col-md-6">
-                  <q-input
-                    v-model="emailForm.xoauth2ClientId"
-                    :label="
-                      emailForm.xoauth2Provider === XOAUTH2_GOOGLE
-                        ? 'Service account email'
-                        : 'Client ID'
-                    "
-                    filled
-                    class="q-mb-md"
-                  />
-                </div>
-                <template v-if="emailForm.xoauth2Provider === XOAUTH2_M365">
-                  <div class="col-12 col-md-6">
-                    <q-input
-                      v-model="emailForm.xoauth2TenantId"
-                      label="Tenant ID"
-                      filled
-                      class="q-mb-md"
-                    />
-                  </div>
-                  <div class="col-12 col-md-6">
-                    <q-input
-                      v-model="emailForm.xoauth2ClientSecret"
-                      label="Client secret"
-                      type="password"
-                      filled
-                      class="q-mb-md"
-                    />
-                  </div>
-                </template>
-                <div
-                  v-if="emailForm.xoauth2Provider === XOAUTH2_GOOGLE"
-                  class="col-12"
-                >
-                  <q-input
-                    v-model="emailForm.xoauth2ServiceAccountKey"
-                    label="Service account key (JSON)"
-                    type="textarea"
-                    autogrow
-                    filled
-                    class="q-mb-md"
-                  />
-                </div>
-                <div class="col-12">
-                  <q-input
-                    v-model="emailForm.xoauth2TokenEndpoint"
-                    label="Token endpoint (optional)"
-                    hint="Left empty, the provider's standard endpoint is used"
-                    filled
-                    class="q-mb-md"
-                  />
-                </div>
-              </template>
-            </div>
-          </q-card-section>
-          <q-card-actions align="right">
-            <q-btn
-              outline
-              label="Test Connection"
-              icon="sym_o_send"
-              :loading="testingEmail"
-              @click="testEmail"
-            />
-            <q-btn
-              label="Save"
-              color="primary"
-              data-test="save-email"
-              :loading="store.loading"
-              @click="saveEmailSettings"
-            />
-          </q-card-actions>
-        </q-card>
+        <email-settings-card />
       </q-tab-panel>
 
       <!-- ══════════════════════════════════════════ Branding ══════ -->
@@ -1354,6 +1167,7 @@ import AdmissionComparison from "#admin/components/AdmissionComparison.vue";
 import IncomingFederationSettings, {
   type AdmittedSource,
 } from "#admin/components/IncomingFederationSettings.vue";
+import EmailSettingsCard from "#admin/components/EmailSettingsCard.vue";
 import { shown } from "#admin/ids";
 import { OrgId } from "@structured-id/ids";
 import {
@@ -1364,16 +1178,10 @@ import { KeyProviderType } from "@structured-id/proto/sid/v1/admin/keys";
 import { BruteForceLockoutMode } from "@structured-id/proto/sid/v1/admin/security";
 import {
   RequiredAction,
-  SmtpAuthType,
-  SmtpEncryptionType,
   ImportConflictStrategy,
   SessionCookieDomain,
-  XOAuth2ProviderType,
 } from "@structured-id/proto/sid/v1/admin/settings";
-import type {
-  EmailSettings,
-  ImportPreviewResponse,
-} from "@structured-id/proto/sid/v1/admin/settings";
+import type { ImportPreviewResponse } from "@structured-id/proto/sid/v1/admin/settings";
 import type { KeyProvider } from "@structured-id/proto/sid/v1/admin/keys";
 import {
   keyStatusLabel,
@@ -1384,8 +1192,6 @@ import {
   passwordPolicyRuleTypeLabel,
   bruteForceLockoutModeLabel,
   requiredActionLabel,
-  smtpEncryptionTypeLabel,
-  smtpAuthTypeLabel,
   importConflictStrategyLabel,
 } from "#admin/composables/useEnumLabels";
 
@@ -1987,116 +1793,6 @@ async function saveTokenConfig() {
     $q.notify({ type: "positive", message: "Token config saved" });
   } catch {
     $q.notify({ type: "negative", message: store.error ?? "Failed to save" });
-  }
-}
-
-// ── Email ──
-const emailForm = ref<EmailSettings | null>(null);
-
-const testingEmail = ref(false);
-
-const encryptionOptions = [
-  {
-    value: SmtpEncryptionType.NONE,
-    label: smtpEncryptionTypeLabel(SmtpEncryptionType.NONE),
-  },
-  {
-    value: SmtpEncryptionType.SSL_TLS,
-    label: smtpEncryptionTypeLabel(SmtpEncryptionType.SSL_TLS),
-  },
-  {
-    value: SmtpEncryptionType.STARTTLS,
-    label: smtpEncryptionTypeLabel(SmtpEncryptionType.STARTTLS),
-  },
-];
-
-const smtpAuthOptions = [
-  {
-    value: SmtpAuthType.NONE,
-    label: smtpAuthTypeLabel(SmtpAuthType.NONE),
-  },
-  {
-    value: SmtpAuthType.USERNAME_PASSWORD,
-    label: smtpAuthTypeLabel(SmtpAuthType.USERNAME_PASSWORD),
-  },
-  {
-    value: SmtpAuthType.XOAUTH2,
-    label: smtpAuthTypeLabel(SmtpAuthType.XOAUTH2),
-  },
-];
-
-const XOAUTH2_M365 = XOAuth2ProviderType.XOAUTH2_PROVIDER_TYPE_M365;
-const XOAUTH2_GOOGLE = XOAuth2ProviderType.XOAUTH2_PROVIDER_TYPE_GOOGLE;
-
-const xoauth2ProviderOptions = [
-  { value: XOAUTH2_M365, label: "Microsoft 365" },
-  { value: XOAUTH2_GOOGLE, label: "Google Workspace" },
-];
-
-watch(
-  () => store.emailSettings,
-  (e) => {
-    if (e) {
-      // Credentials are write-only: the server never returns them, so the
-      // form starts with them empty.
-      emailForm.value = {
-        ...e,
-        username: "",
-        password: "",
-        xoauth2ClientSecret: "",
-        xoauth2ServiceAccountKey: "",
-      };
-    }
-  },
-);
-
-/** Clear what belongs to the XOAUTH2 account the form held. */
-function clearXoauth2Account(form: EmailSettings) {
-  form.xoauth2TenantId = "";
-  form.xoauth2ClientId = "";
-  form.xoauth2ClientSecret = "";
-  form.xoauth2ServiceAccountKey = "";
-  form.xoauth2TokenEndpoint = "";
-}
-
-// Switching the authentication or the provider is another account: what
-// the former one used is cleared, so it is never sent for the new one as if
-// given. Loading the stored settings goes through neither, and keeps them.
-function switchEmailAuthType(next: SmtpAuthType) {
-  const form = emailForm.value;
-  if (!form || form.authType === next) return;
-  form.authType = next;
-  form.username = "";
-  form.password = "";
-  clearXoauth2Account(form);
-}
-
-function switchXoauth2Provider(next: XOAuth2ProviderType) {
-  const form = emailForm.value;
-  if (!form || form.xoauth2Provider === next) return;
-  form.xoauth2Provider = next;
-  clearXoauth2Account(form);
-}
-
-async function saveEmailSettings() {
-  if (!emailForm.value) return;
-  try {
-    await store.updateEmailSettings(emailForm.value);
-    $q.notify({ type: "positive", message: "Email settings saved" });
-  } catch {
-    $q.notify({ type: "negative", message: store.error ?? "Failed to save" });
-  }
-}
-
-async function testEmail() {
-  testingEmail.value = true;
-  try {
-    await store.testEmailConnection();
-    $q.notify({ type: "positive", message: "Connection successful" });
-  } catch {
-    $q.notify({ type: "negative", message: store.error ?? "Test failed" });
-  } finally {
-    testingEmail.value = false;
   }
 }
 

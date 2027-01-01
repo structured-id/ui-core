@@ -40,6 +40,22 @@ describe("the account application's configuration", () => {
     configureAccount({ passwordClient: vi.fn(), dialogs });
     expect(useAccountDialogs()).toBe(dialogs);
   });
+
+  // The waiting request names its own application, which need not be the one
+  // serving these pages. Bug prevented: both sent, and a reset refused
+  // because they name different applications.
+  it("aims a mailed link at the request, or at the serving application", async () => {
+    vi.resetModules();
+    const { configureAccount, mailedLinkTarget } = await import("./config");
+    configureAccount({
+      passwordClient: vi.fn(),
+      dialogs: { notify: vi.fn(), confirm: vi.fn(), prompt: vi.fn() },
+      clientId: "notes",
+    });
+    const rd = "https://sid.example.com/oauth2/authorize?client_id=other";
+    expect(mailedLinkTarget(rd)).toEqual({ continuation: rd });
+    expect(mailedLinkTarget(undefined)).toEqual({ clientId: "notes" });
+  });
 });
 
 describe("the account dialogs over Quasar's plugins", () => {

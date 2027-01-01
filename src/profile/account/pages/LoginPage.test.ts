@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { ref, type Ref } from "vue";
+import { ref, toValue, type MaybeRefOrGetter, type Ref } from "vue";
 
 interface Offer {
   registration: boolean;
   passwordReset: boolean;
   password: boolean;
   passkey: boolean;
+  passkeyPages?: { signInUrl: string; registrationUrl: string };
 }
 
 const page = vi.hoisted(() => ({
@@ -44,9 +45,11 @@ const page = vi.hoisted(() => ({
   // What the issuer answers about the page's request.
   request: "confirmed" as string,
   context: null as null | {
+    issuer: string;
     clientName: string;
     local: boolean;
     federation: boolean;
+    registrationUrl?: string;
     stepUp?: unknown;
     pending?: unknown;
   },
@@ -59,7 +62,12 @@ const page = vi.hoisted(() => ({
   login: vi.fn(),
 }));
 
-const CONFIRMED = { clientName: "Notes", local: true, federation: true };
+const CONFIRMED = {
+  issuer: window.location.origin,
+  clientName: "Notes",
+  local: true,
+  federation: true,
+};
 
 vi.mock("../../index", () => ({
   SECOND_FACTOR_PATH: "/account/login/mfa",
@@ -114,17 +122,17 @@ vi.mock("../../index", () => ({
   },
   useSignInConnections: (
     rd: () => unknown,
-    origin: string,
+    origin: MaybeRefOrGetter<string>,
     options: typeof page.connectionOptions,
   ) => {
     page.connectionOptions = options;
     const connections = ref<{ handle: string; name: string }[]>([]);
     page.rd.push(rd());
-    page.origin.push(origin);
     return {
       connections,
       leaving: ref<string | null>(null),
       load: page.load.mockImplementation(async () => {
+        page.origin.push(toValue(origin));
         connections.value = page.listed;
       }),
       signInThrough: page.signInThrough,
@@ -331,6 +339,16 @@ describe("the sign-in page's entry connections", () => {
     expect(page.origin).toEqual([window.location.origin]);
   });
 
+  // What is tested: on a page an application's frontend serves, the
+  // connections are read for the issuer the installation confirmed.
+  // Bug prevented: the federated entry missing from an application's own
+  // sign-in page, whose origin is not the issuer's.
+  it("reads the connections of an issuer confirmed at another origin", async () => {
+    page.context = { ...CONFIRMED, issuer: "https://sid.example.com" };
+    await shown();
+    expect(page.origin.at(-1)).toBe("https://sid.example.com");
+  });
+
   // What is tested: an installation without connections shows local
   // sign-in alone.
   // Bug prevented: an empty "or sign in with" section on every CE page.
@@ -420,6 +438,17 @@ describe("what the sign-in page offers", () => {
     );
   });
 
+  // What is tested: an application with a registration page of its own
+  // registers its users there, with the waiting request.
+  it("links the requesting application's own registration page", async () => {
+    const registrationUrl = "https://app.example.net/join";
+    page.context = { ...CONFIRMED, registrationUrl };
+    const w = await shown();
+    expect(w.findComponent({ name: "SidLoginForm" }).props("registerUrl")).toBe(
+      `${registrationUrl}?rd=${encodeURIComponent(RD)}`,
+    );
+  });
+
   // What is tested: each link follows its own setting and keeps the waiting
   // request.
   // Bug prevented: an open installation losing its links, or a link dropping
@@ -468,6 +497,34 @@ describe("what the sign-in page offers", () => {
     page.answers = [{ ...OPEN, passkey: false }];
     const w = await shown();
     expect(w.find('[data-test="passkey"]').exists()).toBe(false);
+    expect(w.find('[data-test="passkey-page"]').exists()).toBe(false);
+  });
+
+  // What is tested: on a page whose origin admits no passkey, the passkey is
+  // a link to the installation's own page with the waiting request, and the
+  // browser is never asked for one; the password form stays.
+  // Bug prevented: a passkey prompt on an application's own page whose
+  // answer the installation always refuses.
+  it("links the page that uses a passkey where this one cannot", async () => {
+    page.answers = [
+      {
+        ...OPEN,
+        passkey: false,
+        passkeyPages: {
+          signInUrl: "https://login.example.com/account/login",
+          registrationUrl: "https://login.example.com/account/register",
+        },
+      },
+    ];
+    const w = await shown();
+    expect(w.find('[data-test="passkey"]').exists()).toBe(false);
+    expect(w.findComponent({ name: "PasskeyPageLink" }).props("href")).toBe(
+      `https://login.example.com/account/login?rd=${encodeURIComponent(RD)}`,
+    );
+    expect(page.offerPasskey).not.toHaveBeenCalled();
+    expect(
+      w.findComponent({ name: "SidLoginForm" }).props("passwordSignIn"),
+    ).toBe(true);
   });
 });
 

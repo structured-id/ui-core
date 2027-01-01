@@ -17,6 +17,13 @@ subjectId, and PrincipalSubjectType is gone.
 
 * password ceremonies on the ZKPP client as a major release ([5ba1e7b](https://github.com/structured-id/ui-core/commit/5ba1e7bac6d8ba42a6a7ad97e890639c24694f13))
 
+## [4.40.0](https://github.com/structured-id/ui-core/compare/v4.39.0...v4.40.0) (2027-01-01)
+
+
+### Features
+
+* set up mail by provider and application pages ([#350](https://github.com/structured-id/ui-core/issues/350)) ([7da7c45](https://github.com/structured-id/ui-core/commit/7da7c455bbb19da55e128f43a926dd7290724884))
+
 ## [4.39.0](https://github.com/structured-id/ui-core/compare/v4.38.0...v4.39.0) (2026-12-30)
 
 

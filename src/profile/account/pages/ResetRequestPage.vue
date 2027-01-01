@@ -49,6 +49,7 @@
 import { ref } from "vue";
 import { useRoute } from "vue-router";
 import { requestPasswordReset } from "../../index";
+import { mailedLinkTarget } from "../config";
 import { withContinuation } from "../continuation";
 import { normalizePrincipal, refusalMessage } from "../../../index";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
@@ -65,7 +66,10 @@ async function send() {
   busy.value = true;
   error.value = null;
   try {
-    await requestPasswordReset(normalizePrincipal(principal.value).value);
+    await requestPasswordReset(
+      normalizePrincipal(principal.value).value,
+      mailedLinkTarget(route.query.rd),
+    );
     sent.value = true;
   } catch (e) {
     error.value = refusalMessage(e, "The reset link was not sent");

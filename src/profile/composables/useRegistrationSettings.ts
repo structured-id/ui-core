@@ -8,10 +8,12 @@
  * The settings have no assumed value: a page that got no answer shows that,
  * never a form with values of its own.
  */
+import type { PasskeyPages } from "@structured-id/proto/sid/v1/ui/public_settings";
 import { PublicUiSettingsServiceClient } from "@structured-id/proto/sid/v1/ui/public_settings.client";
 import { PrincipalType } from "@structured-id/proto/sid/v1/identity/identity";
 import { getTransport } from "../../index";
 import type { AcceptedPrincipalType } from "../../quasar/principalInputTexts";
+import { PASSKEY_METHOD } from "./signInMethods";
 
 /** What an ordinary registration admits. */
 export interface RegistrationSettings {
@@ -25,6 +27,13 @@ export interface RegistrationSettings {
   principalTypes: AcceptedPrincipalType[];
   /** The shortest username admitted; none where no username registers. */
   usernameMinLength: number | undefined;
+  /**
+   * A passkey can be made on this page, so a registration can end in one
+   * here: the installation admits the page's origin.
+   */
+  passkeys: boolean;
+  /** The installation's own pages that make one, where this page does not. */
+  passkeyPages?: PasskeyPages;
 }
 
 /** The name of a published type, for the types a page has a field for. */
@@ -57,5 +66,7 @@ export async function readRegistrationSettings(): Promise<RegistrationSettings> 
     usernameMinLength: principalTypes.includes("username")
       ? response.registrationUsernameMinLength
       : undefined,
+    passkeys: response.signInMethods.includes(PASSKEY_METHOD),
+    passkeyPages: response.passkeyPages,
   };
 }

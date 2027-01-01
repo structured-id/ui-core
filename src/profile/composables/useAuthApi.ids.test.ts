@@ -16,6 +16,7 @@ import {
   deleteMfaCredential,
   finishTotpEnrollment,
   requestMagicLink,
+  requestPasswordReset,
   requestStepUp,
   resendOtp,
   verifyMagicLink,
@@ -102,6 +103,20 @@ describe("one-time code", () => {
     expect(sent("resendOtp")).toEqual({
       otpSessionId: { value: OTP.toBytes() },
     });
+  });
+});
+
+describe("whose page a mailed link opens", () => {
+  // Regression: the request named only the login, so a link asked for from
+  // an application's own frontend opened the installation's page.
+  it("names the application or the waiting request", async () => {
+    answers("requestPasswordReset", {});
+    await requestPasswordReset("a@b.c", { clientId: "notes" });
+    expect(sent("requestPasswordReset")).toMatchObject({ clientId: "notes" });
+
+    answers("requestMagicLink", { magicLinkId: LINK.toWire(), expiresIn: 600 });
+    await requestMagicLink("a@b.c", { continuation: "rd" });
+    expect(sent("requestMagicLink")).toMatchObject({ continuation: "rd" });
   });
 });
 

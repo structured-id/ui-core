@@ -208,6 +208,7 @@ import {
   type ConsentClaim,
   type FlowState,
 } from "../../index";
+import { isAuthorizationEndpoint } from "../../composables/useLoginSuccess";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
 
 const route = useRoute();
@@ -221,7 +222,7 @@ const operation =
 const finished = ref<string | null>(null);
 
 // The review, its choices and the one decision, as every consent page makes
-// them; this page follows the issuer's continuation on its own origin.
+// them; this page follows the issuer's continuation.
 const {
   review,
   choices,
@@ -287,14 +288,18 @@ function sharingOptions(claim: ConsentClaim) {
 }
 
 /**
- * Follow the issuer's continuation of the operation. It is the issuer's own
- * authorization endpoint on this origin, never an address from the client;
+ * Follow the issuer's continuation of the operation, as this page's own
+ * installation answered it. It is on this origin or, where these pages are
+ * served apart from their issuer, the issuer's authorization endpoint;
  * anything else is not followed.
  */
 function continueWith(state: FlowState): boolean {
   if (!state.continuationUri) return false;
   const target = new URL(state.continuationUri, window.location.origin);
-  if (target.origin !== window.location.origin) {
+  if (
+    target.origin !== window.location.origin &&
+    !isAuthorizationEndpoint(target)
+  ) {
     failure.value = "The issuer answered with a continuation elsewhere";
     return true;
   }

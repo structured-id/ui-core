@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
+import { ref } from "vue";
 
 const api = vi.hoisted(() => ({
   pending: null as null | {
@@ -20,6 +21,13 @@ const api = vi.hoisted(() => ({
   // What the page leaves the challenge in.
   setError: vi.fn(),
   reset: vi.fn(),
+  // What the installation answers this page about passkeys; null is a read
+  // that got no answer.
+  offer: null as null | {
+    passkey: boolean;
+    passkeyPages?: { signInUrl: string; registrationUrl: string };
+  },
+  loadOffer: vi.fn(),
 }));
 
 /** A refusal as the RPC layer reads it. */
@@ -51,6 +59,24 @@ vi.mock("../../composables/useAuthApi", () => ({
 vi.mock("../../index", async () => ({
   ...(await vi.importActual<object>("../../composables/useSignInPasskeyStep")),
   ...(await vi.importActual<object>("../../composables/usePasskeyStepUp")),
+  useSignInOffer: () => {
+    const offer = ref<typeof api.offer>(null);
+    const failed = ref(false);
+    return {
+      offer,
+      failed,
+      load: api.loadOffer.mockImplementation(() => {
+        offer.value = api.offer;
+        failed.value = api.offer === null;
+      }),
+    };
+  },
+  SidSignInPending: {
+    name: "SidSignInPending",
+    props: ["failed", "title"],
+    emits: ["retry"],
+    template: "<section />",
+  },
   SidMfaChallenge: {
     name: "SidMfaChallenge",
     props: ["methods", "title", "subtitle"],
@@ -154,6 +180,83 @@ describe("MfaPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     api.pending = null;
+    api.offer = { passkey: true };
+  });
+
+  // What is tested: on a page whose origin admits no passkey, a sign-in that
+  // takes only one leads to the installation's own page with its request; one
+  // that also takes a code offers the code here and the passkey there.
+  // Bug prevented: a passkey prompt on an application's page that the
+  // installation always refuses, or a sign-in with no way on.
+  it("uses a passkey on the page that admits it", () => {
+    api.offer = {
+      passkey: false,
+      passkeyPages: {
+        signInUrl: "https://login.example.com/account/login",
+        registrationUrl: "https://login.example.com/account/register",
+      },
+    };
+    const there = `https://login.example.com/account/login?rd=${encodeURIComponent(RD)}`;
+    const link = (w: ReturnType<typeof mountPage>) =>
+      w.find("[data-test=passkey-page]").attributes("href");
+
+    for (const owed of [
+      { secondFactors: [StepUpMethod.WEBAUTHN], enrollableFactors: [] },
+      { secondFactors: [], enrollableFactors: [StepUpMethod.WEBAUTHN] },
+    ]) {
+      api.pending = owed;
+      const only = mountPage();
+      expect(only.find("[data-test=passkey-owed]").exists()).toBe(false);
+      expect(link(only)).toBe(there);
+    }
+
+    api.pending = {
+      secondFactors: [StepUpMethod.WEBAUTHN, StepUpMethod.TOTP],
+      enrollableFactors: [],
+    };
+    const both = mountPage();
+    expect(
+      (challenge(both).props("methods") as { type: string }[]).map(
+        (m) => m.type,
+      ),
+    ).toEqual(["totp"]);
+    expect(link(both)).toBe(there);
+  });
+
+  // No page of the installation runs the ceremony either: the page says so.
+  it("says a passkey cannot be used where no page admits it", () => {
+    api.offer = { passkey: false };
+    api.pending = {
+      secondFactors: [StepUpMethod.WEBAUTHN],
+      enrollableFactors: [],
+    };
+    const w = mountPage();
+    expect(w.find("[data-test=passkey-owed]").exists()).toBe(false);
+    expect(w.find("[data-test=passkey-page]").exists()).toBe(false);
+    expect(w.text()).toContain("cannot be used on this page");
+  });
+
+  // What is tested: without the installation's answer the page prompts for
+  // no passkey and lets the user ask again; a sign-in by code needs none.
+  it("asks again where the passkey is used after no answer", async () => {
+    api.offer = null;
+    api.pending = {
+      secondFactors: [StepUpMethod.WEBAUTHN],
+      enrollableFactors: [],
+    };
+    const w = mountPage();
+    const waiting = w.findComponent({ name: "SidSignInPending" });
+    expect(waiting.props("failed")).toBe(true);
+
+    api.offer = { passkey: true };
+    waiting.vm.$emit("retry");
+    await flushPromises();
+    expect(w.find("[data-test=passkey-owed]").exists()).toBe(true);
+
+    api.loadOffer.mockClear();
+    api.pending = { secondFactors: [StepUpMethod.TOTP], enrollableFactors: [] };
+    expect(challenge(mountPage()).exists()).toBe(true);
+    expect(api.loadOffer).not.toHaveBeenCalled();
   });
 
   // Every factor of the account the issuer accepts is offered.

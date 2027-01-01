@@ -7,6 +7,7 @@ const service = vi.hoisted(() => ({
     registrationOpen: boolean;
     registrationPrincipalTypes: number[];
     registrationUsernameMinLength: number;
+    signInMethods: string[];
   },
 }));
 
@@ -40,11 +41,13 @@ describe("readRegistrationSettings", () => {
         PrincipalType.USERNAME,
       ],
       registrationUsernameMinLength: 3,
+      signInMethods: ["opaque"],
     };
     expect(await readRegistrationSettings()).toEqual({
       open: true,
       principalTypes: ["email", "phone", "username"],
       usernameMinLength: 3,
+      passkeys: false,
     });
   });
 
@@ -57,11 +60,13 @@ describe("readRegistrationSettings", () => {
       registrationOpen: false,
       registrationPrincipalTypes: [PrincipalType.EMAIL, PrincipalType.USERNAME],
       registrationUsernameMinLength: 3,
+      signInMethods: ["opaque"],
     };
     expect(await readRegistrationSettings()).toEqual({
       open: false,
       principalTypes: ["email", "username"],
       usernameMinLength: 3,
+      passkeys: false,
     });
   });
 
@@ -74,11 +79,13 @@ describe("readRegistrationSettings", () => {
       registrationOpen: true,
       registrationPrincipalTypes: [PrincipalType.EMAIL],
       registrationUsernameMinLength: 0,
+      signInMethods: ["opaque"],
     };
     expect(await readRegistrationSettings()).toEqual({
       open: true,
       principalTypes: ["email"],
       usernameMinLength: undefined,
+      passkeys: false,
     });
   });
 
@@ -93,10 +100,27 @@ describe("readRegistrationSettings", () => {
         PrincipalType.EMAIL,
       ],
       registrationUsernameMinLength: 0,
+      signInMethods: [],
     };
     expect((await readRegistrationSettings()).principalTypes).toEqual([
       "email",
     ]);
+  });
+
+  // What is tested: registration with a passkey follows the sign-in methods
+  // the installation publishes, not the types it registers.
+  // Bug prevented: a code mailed for a registration an installation without
+  // a passkey host can only refuse.
+  it("reads whether the installation serves passkeys", async () => {
+    service.answer = {
+      registrationOpen: true,
+      registrationPrincipalTypes: [PrincipalType.EMAIL],
+      registrationUsernameMinLength: 0,
+      signInMethods: ["opaque", "webauthn"],
+    };
+    expect((await readRegistrationSettings()).passkeys).toBe(true);
+    service.answer.signInMethods = ["opaque"];
+    expect((await readRegistrationSettings()).passkeys).toBe(false);
   });
 
   // What is tested: no answer is an error for the page to show, never

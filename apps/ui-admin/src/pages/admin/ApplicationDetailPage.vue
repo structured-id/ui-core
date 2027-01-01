@@ -137,6 +137,11 @@
             @click="saveGeneral"
           />
 
+          <template v-if="!isSystem">
+            <q-separator class="q-my-lg" />
+            <application-pages-card :application="store.currentApp" />
+          </template>
+
           <!-- Danger Zone -->
           <template v-if="!isSystem">
             <q-separator class="q-my-lg" />
@@ -680,6 +685,7 @@ import {
 } from "@structured-id/proto/sid/v1/projects/projects";
 import { Timestamp } from "@structured-id/proto/google/protobuf/timestamp";
 import { ApplicationId, ProjectId, required } from "@structured-id/ids";
+import ApplicationPagesCard from "#admin/components/ApplicationPagesCard.vue";
 import ClientAccessPanel from "#admin/components/ClientAccessPanel.vue";
 import ClientClaimMappingsPanel from "#admin/components/ClientClaimMappingsPanel.vue";
 import {
@@ -961,6 +967,7 @@ async function saveGeneral() {
     await store.updateApplication({
       id: store.currentApp.id,
       ...generalChange.value,
+      endPreviousPages: false,
     });
     $q.notify({ type: "positive", message: "Application updated" });
   } catch {

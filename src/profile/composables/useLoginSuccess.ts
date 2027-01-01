@@ -8,7 +8,9 @@
  * console sent the user to returns to the console page they opened, once the
  * installation confirms it is one of its console's. Any other `rd` is
  * ignored, so the sign-in page never redirects to an address nobody
- * validated.
+ * validated. An installation that cannot be asked right now refused nothing:
+ * the sign-in goes on to the return page, which keeps the request and asks
+ * again when the user retries.
  *
  * Otherwise the app's own session comes from its BFF: the handler reads it
  * from the BFF's /auth/userinfo and navigates within the app.
@@ -19,6 +21,7 @@ import { useAuthStore } from "../../index";
 import { checkBffSession } from "../../index";
 import type { PendingSignIn } from "../pendingSignIn";
 import { signInEntryOf } from "../signInEntry";
+import { refusesTheContinuation } from "./continuationRefusal";
 import { readSignInContext } from "./useAuthApi";
 
 export interface LoginSuccessResult {
@@ -33,19 +36,29 @@ export interface LoginSuccessResult {
  */
 export const SECOND_FACTOR_PATH = "/account/login/mfa";
 
+/**
+ * The app's page a completed sign-in waits on while the installation cannot
+ * confirm where to return to: it calls `returnToRequest` when it opens and
+ * on a retry.
+ */
+export const SIGN_IN_RETURN_PATH = "/account/login/return";
+
 /** Options of {@link useLoginSuccess}. */
 export interface LoginSuccessOptions {
   /** The app's second-factor page; {@link SECOND_FACTOR_PATH} by default. */
   secondFactorPath?: string;
+  /** The app's return page; {@link SIGN_IN_RETURN_PATH} by default. */
+  returnPath?: string;
   /**
-   * Origin of the SID installation whose issuers may send users to this
-   * sign-in page (e.g. `https://sid.example.com`). Without it, `rd` is never
-   * followed.
+   * Origin this sign-in page is served at, the installation's own or an
+   * application's frontend (e.g. `https://sid.example.com`): a request of an
+   * issuer at it is returned to as it is, one at another origin once the
+   * installation confirms it. Without it, `rd` is never followed.
    */
   issuerOrigin?: string;
   /**
-   * Has the installation confirm a console page to return to; rejects for an
-   * address it does not confirm. Its sign-in surface by default.
+   * Has the installation confirm where to return to; rejects for an address
+   * it does not confirm. Its sign-in surface by default.
    */
   readContext?: (continuation: string) => Promise<unknown>;
   /** Leave the app for an absolute URL; defaults to `window.location.assign`. */
@@ -58,6 +71,16 @@ export interface LoginSuccessOptions {
  * origin's root (the platform's, or a standalone installation's).
  */
 const AUTHORIZE_PATH = /^(\/i\/[0-9a-f]{32})?\/oauth2\/authorize$/;
+
+/** `url` is an issuer's authorization endpoint, at whatever host serves it. */
+export function isAuthorizationEndpoint(url: URL): boolean {
+  return (
+    url.protocol === "https:" &&
+    !url.username &&
+    !url.password &&
+    AUTHORIZE_PATH.test(url.pathname)
+  );
+}
 
 /** Prefix of the reference a kept authorization request is continued by. */
 const REQUEST_URI_PREFIX = "urn:ietf:params:oauth:request_uri:";
@@ -101,26 +124,34 @@ export function authorizationContinuation(
 }
 
 /**
- * `rd` when the installation confirms it now as a page of its console: a
- * console moved while the user signed in is no longer returned to. Null for
- * anything else, and without asking for an address of an authorization
- * endpoint, which is a request's continuation or nothing.
+ * `rd` when the installation confirms it now: a page of its console (one
+ * moved while the user signed in is no longer returned to), or the
+ * continuation of a request at its issuer's own origin, where the page is
+ * served at another, as an application's frontend serves it. Null for
+ * anything else, and without asking for an authorization endpoint's address
+ * that is no continuation. Rejects when the installation gave no answer.
  */
-async function confirmedConsolePage(
+async function confirmedReturn(
   rd: unknown,
   confirm: (continuation: string) => Promise<unknown>,
 ): Promise<string | null> {
   if (typeof rd !== "string") return null;
+  let url: URL;
   try {
-    const { protocol, pathname } = new URL(rd);
-    if (!/^https?:$/.test(protocol) || AUTHORIZE_PATH.test(pathname)) {
-      return null;
-    }
+    url = new URL(rd);
+  } catch {
+    return null;
+  }
+  if (!/^https?:$/.test(url.protocol)) return null;
+  if (AUTHORIZE_PATH.test(url.pathname) && !authorizationContinuation(rd, rd)) {
+    return null;
+  }
+  try {
     await confirm(rd);
     return rd;
-  } catch {
-    // Refused, or nobody answered: the user goes into the app.
-    return null;
+  } catch (e) {
+    if (refusesTheContinuation(e)) return null;
+    throw e;
   }
 }
 
@@ -157,17 +188,34 @@ export function useLoginSuccess(
       });
       return;
     }
+    if (!(await returnToRequest())) {
+      await router.push({
+        path: options.returnPath ?? SIGN_IN_RETURN_PATH,
+        query: signInEntryOf(router.currentRoute.value.query),
+      });
+    }
+  }
+
+  /**
+   * Leave for where the completed sign-in was going. `false` when the
+   * installation gave no answer about it: nothing was decided, and the same
+   * read may be made again, the sign-in itself never repeated.
+   */
+  async function returnToRequest(): Promise<boolean> {
     const { rd } = router.currentRoute.value.query;
-    const back = options.issuerOrigin
-      ? (authorizationContinuation(rd, options.issuerOrigin) ??
-        (await confirmedConsolePage(
-          rd,
-          options.readContext ?? readSignInContext,
-        )))
-      : null;
+    let back: string | null = null;
+    if (options.issuerOrigin) {
+      try {
+        back =
+          authorizationContinuation(rd, options.issuerOrigin) ??
+          (await confirmedReturn(rd, options.readContext ?? readSignInContext));
+      } catch {
+        return false;
+      }
+    }
     if (back) {
       (options.leaveTo ?? ((url: string) => window.location.assign(url)))(back);
-      return;
+      return true;
     }
 
     try {
@@ -180,7 +228,8 @@ export function useLoginSuccess(
     }
 
     await router.push(redirectTo);
+    return true;
   }
 
-  return { onLoginSuccess };
+  return { onLoginSuccess, returnToRequest };
 }

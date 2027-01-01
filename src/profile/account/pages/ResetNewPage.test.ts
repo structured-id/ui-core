@@ -44,7 +44,11 @@ function mountPage() {
         QBanner: passthrough,
         QCard: passthrough,
         QCardSection: passthrough,
-        QForm: { template: "<form><slot /></form>" },
+        QForm: {
+          name: "QForm",
+          emits: ["submit"],
+          template: "<form><slot /></form>",
+        },
         QInput: true,
         QSkeleton: true,
         QLinearProgress: true,
@@ -90,6 +94,41 @@ describe("ResetNewPage", () => {
 
     expect(api.verifyPasswordReset).toHaveBeenCalledWith("reset", "secret");
     expect(w.text()).toContain("Choose a new password");
+  });
+
+  /** The page after the user replaced the password, answered with `done`. */
+  async function replaced(done: object) {
+    api.verifyPasswordReset.mockResolvedValue({ history: {} });
+    api.resetPassword.mockResolvedValue(done);
+    const w = mountPage();
+    await flushPromises();
+    await continueButton(w)!.trigger("click");
+    await flushPromises();
+    w.findComponent({ name: "QForm" }).vm.$emit("submit");
+    await flushPromises();
+    return w;
+  }
+
+  // A reset asked for from an application offers the way back to it. Bug
+  // prevented: the user left in the installation's account, with no link to
+  // where the reset began.
+  it("offers the return to the application the reset was asked from", async () => {
+    const returnUrl = "https://app.example.net/welcome";
+    const w = await replaced({ returnUrl });
+    expect(w.text()).toContain("Your password is changed");
+    expect(w.find('[data-test="return"]').attributes("href")).toBe(returnUrl);
+    expect(api.push).not.toHaveBeenCalled();
+
+    await w
+      .findAll("button")
+      .find((b) => b.text() === "Sign in")!
+      .trigger("click");
+    expect(api.push).toHaveBeenCalledWith("/account/login");
+  });
+
+  it("goes on to sign-in when no application waits", async () => {
+    await replaced({});
+    expect(api.push).toHaveBeenCalledWith("/account/login");
   });
 
   // A refused link says so and offers a new one.
