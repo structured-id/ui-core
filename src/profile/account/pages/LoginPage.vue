@@ -48,10 +48,7 @@
       :remembered-logins="logins"
       :register-url="
         offer.registration
-          ? withContinuation(
-              context?.registrationUrl ?? '/account/register',
-              route.query,
-            )
+          ? withContinuation(registrationPage, route.query)
           : undefined
       "
       @success="onLoginSuccess"
@@ -184,6 +181,15 @@ const {
 
 /** The requesting application's name, as its registration gives it. */
 const clientName = computed(() => context.value?.clientName ?? "");
+
+/**
+ * Where a user without an account registers: the requesting application's own
+ * page, or the installation's. The issuer names the former as an absolute URL
+ * or leaves the field out; it never sends an empty one.
+ */
+const registrationPage = computed(
+  () => context.value?.registrationUrl ?? "/account/register",
+);
 
 /**
  * The issuer admits its local sign-in for this request; a direct sign-in to

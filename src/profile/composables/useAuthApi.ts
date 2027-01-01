@@ -807,8 +807,7 @@ export interface SignInContextAnswer {
   federation: boolean;
   /**
    * The requesting application's own registration page; without one a user
-   * without an account registers on the installation's. Absent, never empty,
-   * when there is none: the issuer sends a parsed absolute URL or no field.
+   * without an account registers on the installation's.
    */
   registrationUrl?: string;
 }
