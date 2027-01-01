@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.1](https://github.com/structured-id/ui-core/compare/ui-admin-v0.22.0...ui-admin-v0.22.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* ship package READMEs whose examples build ([#355](https://github.com/structured-id/ui-core/issues/355)) ([44d29cc](https://github.com/structured-id/ui-core/commit/44d29cc92119be3ccf8b547cd683928979bd5e1c))
+
 ## [0.22.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.21.1...ui-admin-v0.22.0) (2027-01-01)
 
 
