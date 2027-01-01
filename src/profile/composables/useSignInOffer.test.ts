@@ -6,6 +6,7 @@ const service = vi.hoisted(() => ({
     registrationOpen: boolean;
     passwordResetOpen: boolean;
     signInMethods: string[];
+    passkeyPages?: { signInUrl: string; registrationUrl: string };
   },
 }));
 
@@ -58,6 +59,24 @@ describe("signInOfferApi", () => {
       password: true,
       passkey: false,
     });
+  });
+
+  // What is tested: where this page runs no passkey, the pages that do come
+  // with the answer.
+  it("reads the pages a passkey is used on instead", async () => {
+    const passkeyPages = {
+      signInUrl: "https://login.example.com/account/login",
+      registrationUrl: "https://login.example.com/account/register",
+    };
+    service.answer = {
+      registrationOpen: true,
+      passwordResetOpen: true,
+      signInMethods: ["opaque"],
+      passkeyPages,
+    };
+    const offer = await signInOfferApi().read();
+    expect(offer.passkey).toBe(false);
+    expect(offer.passkeyPages).toEqual(passkeyPages);
   });
 
   // What is tested: a method the page does not know changes nothing it shows.

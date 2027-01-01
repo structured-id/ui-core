@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
+import { ref } from "vue";
 import { StepUpMethod } from "@structured-id/proto/sid/v1/authn/auth";
 
 const page = vi.hoisted(() => ({
@@ -11,6 +12,11 @@ const page = vi.hoisted(() => ({
   setError: vi.fn(),
   // The challenge's calls, in order, to see what the page leaves it in.
   calls: [] as string[],
+  // What the installation answers this page about passkeys.
+  offer: { passkey: true } as {
+    passkey: boolean;
+    passkeyPages?: { signInUrl: string; registrationUrl: string };
+  },
 }));
 
 // The passkey step is the real one, over the installation's calls.
@@ -23,6 +29,17 @@ vi.mock("../../index", async () => {
   const proto = await import("@structured-id/proto/sid/v1/authn/auth");
   return {
     ...(await vi.importActual<object>("../../composables/usePasskeyStepUp")),
+    useSignInOffer: () => {
+      const offer = ref<typeof page.offer | null>(null);
+      return {
+        offer,
+        failed: ref(false),
+        load: () => {
+          offer.value = page.offer;
+        },
+      };
+    },
+    SidSignInPending: { name: "SidSignInPending", template: "<section />" },
     SidMfaChallenge: {
       name: "SidMfaChallenge",
       props: ["methods", "title", "subtitle"],
@@ -82,6 +99,42 @@ beforeEach(() => {
     allowedMethods: [StepUpMethod.TOTP, StepUpMethod.RECOVERY_CODE],
   };
   page.calls.length = 0;
+  page.offer = { passkey: true };
+});
+
+describe("a page whose origin admits no passkey", () => {
+  // What is tested: a request that takes only a passkey leads to the
+  // installation's own page with the request kept; one that also takes a
+  // code offers the code here.
+  // Bug prevented: a prompt whose answer the installation always refuses.
+  it("leads to the page that uses it", async () => {
+    page.offer = {
+      passkey: false,
+      passkeyPages: {
+        signInUrl: "https://login.example.com/account/login",
+        registrationUrl: "https://login.example.com/account/register",
+      },
+    };
+    const there = `https://login.example.com/account/login?rd=${encodeURIComponent(RD)}`;
+    for (const [allowedMethods, here] of [
+      [[StepUpMethod.WEBAUTHN], null],
+      [[StepUpMethod.WEBAUTHN, StepUpMethod.TOTP], ["totp"]],
+    ] as const) {
+      page.offered = { allowedMethods: [...allowedMethods] };
+      const w = await shown();
+      const challenge = w.findComponent({ name: "SidMfaChallenge" });
+      expect(
+        challenge.exists()
+          ? (challenge.props("methods") as { type: string }[]).map(
+              (m) => m.type,
+            )
+          : null,
+      ).toEqual(here);
+      expect(w.find('[data-test="passkey-page"]').attributes("href")).toBe(
+        there,
+      );
+    }
+  });
 });
 
 describe("a passkey attempt that fails", () => {

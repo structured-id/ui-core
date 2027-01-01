@@ -23,6 +23,7 @@ describe("the account application's routes", () => {
       "login",
       "mfa",
       "step-up",
+      "sign-in-return",
       "register",
       "consent",
       "verify",

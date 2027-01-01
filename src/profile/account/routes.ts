@@ -1,4 +1,5 @@
 import type { RouteRecordRaw, RouteRecordSingleView } from "vue-router";
+import { ACCOUNT_PATHS } from "./paths";
 
 /** A self-service page of the account, shown as a tab of its layout. */
 export interface AccountPage {
@@ -71,7 +72,11 @@ export function accountRoutes(pages: AccountPage[] = []): RouteRecordRaw[] {
     exact: page.path === "",
   }));
   return [
-    ceremony("/account/login", "login", () => import("./pages/LoginPage.vue")),
+    ceremony(
+      ACCOUNT_PATHS.signIn,
+      "login",
+      () => import("./pages/LoginPage.vue"),
+    ),
     ceremony("/account/login/mfa", "mfa", () => import("./pages/MfaPage.vue")),
     ceremony(
       "/account/login/step-up",
@@ -79,7 +84,12 @@ export function accountRoutes(pages: AccountPage[] = []): RouteRecordRaw[] {
       () => import("./pages/StepUpPage.vue"),
     ),
     ceremony(
-      "/account/register",
+      "/account/login/return",
+      "sign-in-return",
+      () => import("./pages/SignInReturnPage.vue"),
+    ),
+    ceremony(
+      ACCOUNT_PATHS.registration,
       "register",
       () => import("./pages/RegisterPage.vue"),
     ),
@@ -89,7 +99,7 @@ export function accountRoutes(pages: AccountPage[] = []): RouteRecordRaw[] {
       () => import("./pages/ConsentPage.vue"),
     ),
     ceremony(
-      "/account/verify",
+      ACCOUNT_PATHS.magicLink,
       "verify",
       () => import("./pages/MagicLinkPage.vue"),
     ),
@@ -99,7 +109,7 @@ export function accountRoutes(pages: AccountPage[] = []): RouteRecordRaw[] {
       () => import("./pages/ResetRequestPage.vue"),
     ),
     ceremony(
-      "/account/reset/new",
+      ACCOUNT_PATHS.passwordReset,
       "reset-new",
       () => import("./pages/ResetNewPage.vue"),
     ),

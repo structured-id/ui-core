@@ -1,4 +1,5 @@
 import { createAuth, type ZkppClientLoader } from "../composables/useAuth";
+import type { MailedLinkTarget } from "../composables/useAuthApi";
 
 /**
  * The dialogs the account pages show: an operation's outcome, a confirmation
@@ -19,6 +20,12 @@ export interface AccountConfig {
   /** The password client the ceremonies run on: the public one, or a licensed one. */
   passwordClient: ZkppClientLoader;
   dialogs: AccountDialogs;
+  /**
+   * The OAuth client of the application whose frontend serves these pages:
+   * a reset started here before any authorization request opens the
+   * application's own registered page. Unset for the installation's pages.
+   */
+  clientId?: string;
 }
 
 let config: AccountConfig | undefined;
@@ -51,6 +58,17 @@ export function useAccountAuth(): ReturnType<typeof createAuth> {
 /** The configured dialogs. */
 export function useAccountDialogs(): AccountDialogs {
   return configured().dialogs;
+}
+
+/**
+ * Whose page a link mailed from these pages opens: the application of the
+ * authorization request `rd` the page was opened for, or, without one, the
+ * application that serves the pages.
+ */
+export function mailedLinkTarget(rd: unknown): MailedLinkTarget {
+  return typeof rd === "string" && rd
+    ? { continuation: rd }
+    : { clientId: configured().clientId };
 }
 
 /** The part of a Quasar dialog these dialogs use. */

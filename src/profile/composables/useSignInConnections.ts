@@ -9,7 +9,7 @@
  * A connection is chosen by its handle alone. Its name is for display; its
  * place in the list, or its being the only one, selects nothing.
  */
-import { ref } from "vue";
+import { ref, toValue, type MaybeRefOrGetter } from "vue";
 import { EntryConnectionServiceClient } from "@structured-id/proto/sid/v1/federation/entry.client";
 import { getTransport } from "../../index";
 import { authorizationContinuation } from "./useLoginSuccess";
@@ -109,7 +109,7 @@ export interface SignInConnectionsOptions {
  */
 export function useSignInConnections(
   rd: () => unknown,
-  issuerOrigin: string,
+  issuerOrigin: MaybeRefOrGetter<string>,
   options: SignInConnectionsOptions = {},
 ) {
   const connections = ref<SignInConnection[]>([]);
@@ -117,7 +117,7 @@ export function useSignInConnections(
   const leaving = ref<string | null>(null);
 
   async function load() {
-    const issuer = continuedIssuer(rd(), issuerOrigin);
+    const issuer = continuedIssuer(rd(), toValue(issuerOrigin));
     if (issuer === null) {
       connections.value = [];
       return;
@@ -138,7 +138,7 @@ export function useSignInConnections(
    * attempt.
    */
   async function signInThrough(handle: string) {
-    const issuer = continuedIssuer(rd(), issuerOrigin);
+    const issuer = continuedIssuer(rd(), toValue(issuerOrigin));
     if (
       issuer === null ||
       !connections.value.some((connection) => connection.handle === handle)

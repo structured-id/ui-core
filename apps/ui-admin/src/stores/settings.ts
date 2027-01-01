@@ -599,8 +599,7 @@ export const useSettingsStore = defineStore("settings", () => {
       emailSettings.value = response;
       return response;
     } catch (err) {
-      error.value =
-        err instanceof Error ? err.message : "Failed to update email settings";
+      error.value = refusalMessage(err, "Failed to update email settings");
       throw err;
     } finally {
       loading.value = false;
@@ -608,17 +607,17 @@ export const useSettingsStore = defineStore("settings", () => {
   }
 
   /**
-   * Check the configured email provider. Resolves when it answers; an
-   * unconfigured, unusable or refusing provider rejects, with its text in
-   * `error`.
+   * Send a test message, with the settings in force, to the signed-in
+   * administrator's own address. Resolves when the provider accepts it; a
+   * refusal or an unknown outcome rejects, with its text in `error`.
    */
-  async function testEmailConnection(): Promise<void> {
+  async function sendTestEmail(): Promise<void> {
     loading.value = true;
     error.value = null;
     try {
-      await getRealmClient().testEmailConnection(Empty.create());
+      await getRealmClient().sendTestEmail(Empty.create());
     } catch (err) {
-      error.value = refusalMessage(err, "Failed to test email");
+      error.value = refusalMessage(err, "Failed to send the test email");
       throw err;
     } finally {
       loading.value = false;
@@ -897,7 +896,7 @@ export const useSettingsStore = defineStore("settings", () => {
     translationOverrides,
     fetchEmailSettings,
     updateEmailSettings,
-    testEmailConnection,
+    sendTestEmail,
     fetchLocalizationSettings,
     updateLocalizationSettings,
     fetchTranslationOverrides,

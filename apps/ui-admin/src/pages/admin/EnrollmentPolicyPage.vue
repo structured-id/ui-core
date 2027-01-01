@@ -305,13 +305,15 @@
                 <q-tooltip>Copy code</q-tooltip>
               </q-btn>
               <q-btn
+                v-if="props.row.link"
                 flat
                 dense
                 round
                 size="xs"
                 icon="sym_o_link"
                 class="q-ml-xs"
-                @click="copyInviteLink(props.row.code)"
+                data-test="copy-link"
+                @click="copyInviteLink(props.row.link)"
               >
                 <q-tooltip>Copy invite link</q-tooltip>
               </q-btn>
@@ -503,6 +505,8 @@
             class="q-mb-md"
           />
 
+          <invite-target-select v-model="invitedTo" class="q-mb-md" />
+
           <q-expansion-item
             dense
             label="Metadata (optional)"
@@ -612,7 +616,9 @@
             outlined
             dense
             clearable
+            class="q-mb-md"
           />
+          <invite-target-select v-model="invitedTo" />
         </q-card-section>
 
         <q-card-actions align="right">
@@ -631,7 +637,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import { copyToClipboard, useQuasar } from "quasar";
 import {
   useEnrollmentStore,
@@ -648,6 +654,8 @@ import {
 } from "#admin/stores/enrollment";
 import type { Invite, InviteConfig } from "#admin/stores/enrollment";
 import { Timestamp } from "@structured-id/proto/google/protobuf/timestamp";
+import type { InviteTarget } from "#admin/stores/applications";
+import InviteTargetSelect from "#admin/components/InviteTargetSelect.vue";
 import { InviteId, required } from "@structured-id/ids";
 import { shown } from "#admin/ids";
 
@@ -769,6 +777,20 @@ const newInviteMetadata = ref<Record<string, string>>({});
 const metaKey = ref("");
 const metaValue = ref("");
 
+/**
+ * The application the invited users register at; none for the installation's
+ * own registration page. Chosen anew each time a dialog opens.
+ */
+const invitedTo = ref<InviteTarget["id"] | null>(null);
+
+/** Says why no invite was created; the dialog stays open. */
+function refused() {
+  $q.notify({
+    type: "negative",
+    message: store.error ?? "The invite was not created",
+  });
+}
+
 function addMetadata() {
   if (metaKey.value.trim()) {
     newInviteMetadata.value[metaKey.value.trim()] = metaValue.value;
@@ -784,8 +806,11 @@ async function doCreateInvite() {
       expiresAt: newInviteExpiry.value ? new Date(newInviteExpiry.value) : null,
     },
     { ...newInviteMetadata.value },
+    invitedTo.value ?? undefined,
   );
-  if (invite) {
+  if (!invite) {
+    refused();
+  } else {
     showCreateInviteDialog.value = false;
     $q.notify({ type: "positive", message: `Invite created: ${invite.code}` });
     newInviteMaxUses.value = 1;
@@ -794,9 +819,7 @@ async function doCreateInvite() {
   }
 }
 
-function copyInviteLink(code: string) {
-  // The installation's own registration page, which pre-fills the code.
-  const link = `${window.location.origin}/account/register?invite=${encodeURIComponent(code)}`;
+function copyInviteLink(link: string) {
   copyToClipboard(link).then(() => {
     $q.notify({ type: "positive", message: "Invite link copied" });
   });
@@ -820,6 +843,10 @@ const bulkCount = ref(5);
 const bulkMaxUses = ref(1);
 const bulkExpiry = ref<string | null>(null);
 
+watch([showCreateInviteDialog, showBulkDialog], () => {
+  invitedTo.value = null;
+});
+
 async function doBulkCreate() {
   const created = await store.bulkCreateInvites(
     bulkCount.value,
@@ -828,8 +855,11 @@ async function doBulkCreate() {
       expiresAt: bulkExpiry.value ? new Date(bulkExpiry.value) : null,
     },
     {},
+    invitedTo.value ?? undefined,
   );
-  if (created.length) {
+  if (!created.length) {
+    refused();
+  } else {
     showBulkDialog.value = false;
     $q.notify({
       type: "positive",

@@ -317,13 +317,17 @@ describe("ConsentPage", () => {
     expect(action(w, "Allow").attributes("disabled")).toBeUndefined();
   });
 
-  // The continuation is the issuer's own endpoint; an address on another
-  // origin is never followed.
-  it("refuses to follow a continuation to another origin", async () => {
+  // The continuation is an issuer's authorization endpoint; any other address
+  // on another origin is never followed.
+  it.each([
+    "https://evil.example.org/x",
+    "http://issuer.example.com/oauth2/authorize?op=x",
+    "https://u:p@issuer.example.com/oauth2/authorize?op=x",
+  ])("refuses to follow a continuation to %s", async (continuationUri) => {
     api.getConsent.mockResolvedValue(REVIEW);
     api.submitConsent.mockResolvedValue({
       step: AuthorizationStep.DENIED,
-      continuationUri: "https://evil.example.org/x",
+      continuationUri,
     });
     const w = mountPage();
     await flushPromises();
@@ -333,6 +337,27 @@ describe("ConsentPage", () => {
 
     expect(assign).not.toHaveBeenCalled();
     expect(w.find(".banner").text()).toContain("elsewhere");
+  });
+
+  // What is tested: account pages served at an address of their own follow
+  // the decision to the issuer's authorization endpoint at its address.
+  // Bug prevented: such pages recording the decision and then refusing the
+  // installation's own continuation, so no sign-in ever completed.
+  it("follows the issuer's authorization endpoint at its own address", async () => {
+    const continuationUri =
+      "https://issuer.example.com/oauth2/authorize?client_id=c&request_uri=u";
+    api.getConsent.mockResolvedValue(REVIEW);
+    api.submitConsent.mockResolvedValue({
+      step: AuthorizationStep.DENIED,
+      continuationUri,
+    });
+    const w = mountPage();
+    await flushPromises();
+
+    await action(w, "Deny").trigger("click");
+    await flushPromises();
+
+    expect(assign).toHaveBeenCalledWith(continuationUri);
   });
 
   // A reload after the decision finds the operation decided: the page

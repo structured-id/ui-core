@@ -95,7 +95,7 @@ import {
 } from "@structured-id/proto/sid/v1/admin/analytics";
 import {
   SmtpEncryptionType,
-  SmtpAuthType,
+  EmailProvider,
   ImportConflictStrategy,
 } from "@structured-id/proto/sid/v1/admin/settings";
 import {
@@ -1163,15 +1163,17 @@ export const smtpEncryptionTypeLabel = (e: SmtpEncryptionType): string =>
   label(SmtpEncryptionType, e, SMTP_ENCRYPTION_TYPE_OVERRIDES);
 
 // ══════════════════════════════════════════════════════════════════════════
-// SmtpAuthType
+// EmailProvider
 // ══════════════════════════════════════════════════════════════════════════
 
-const SMTP_AUTH_OVERRIDES: Partial<Record<SmtpAuthType, string>> = {
-  [SmtpAuthType.USERNAME_PASSWORD]: "Username & Password",
+const EMAIL_PROVIDER_OVERRIDES: Partial<Record<EmailProvider, string>> = {
+  [EmailProvider.GOOGLE_RELAY]: "Google Workspace SMTP relay",
+  [EmailProvider.MICROSOFT365]: "Microsoft 365",
+  [EmailProvider.CUSTOM]: "Custom SMTP server",
 };
 
-export const smtpAuthTypeLabel = (a: SmtpAuthType): string =>
-  label(SmtpAuthType, a, SMTP_AUTH_OVERRIDES);
+export const emailProviderLabel = (p: EmailProvider): string =>
+  label(EmailProvider, p, EMAIL_PROVIDER_OVERRIDES);
 
 // ══════════════════════════════════════════════════════════════════════════
 // ImportConflictStrategy
