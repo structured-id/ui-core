@@ -38,14 +38,15 @@ export interface LoginSuccessOptions {
   /** The app's second-factor page; {@link SECOND_FACTOR_PATH} by default. */
   secondFactorPath?: string;
   /**
-   * Origin of the SID installation whose issuers may send users to this
-   * sign-in page (e.g. `https://sid.example.com`). Without it, `rd` is never
-   * followed.
+   * Origin this sign-in page is served at, the installation's own or an
+   * application's frontend (e.g. `https://sid.example.com`): a request of an
+   * issuer at it is returned to as it is, one at another origin once the
+   * installation confirms it. Without it, `rd` is never followed.
    */
   issuerOrigin?: string;
   /**
-   * Has the installation confirm a console page to return to; rejects for an
-   * address it does not confirm. Its sign-in surface by default.
+   * Has the installation confirm where to return to; rejects for an address
+   * it does not confirm. Its sign-in surface by default.
    */
   readContext?: (continuation: string) => Promise<unknown>;
   /** Leave the app for an absolute URL; defaults to `window.location.assign`. */
@@ -101,19 +102,22 @@ export function authorizationContinuation(
 }
 
 /**
- * `rd` when the installation confirms it now as a page of its console: a
- * console moved while the user signed in is no longer returned to. Null for
- * anything else, and without asking for an address of an authorization
- * endpoint, which is a request's continuation or nothing.
+ * `rd` when the installation confirms it now: a page of its console (one
+ * moved while the user signed in is no longer returned to), or the
+ * continuation of a request at its issuer's own origin, where the page is
+ * served at another, as an application's frontend serves it. Null for
+ * anything else, and without asking for an authorization endpoint's address
+ * that is no continuation.
  */
-async function confirmedConsolePage(
+async function confirmedReturn(
   rd: unknown,
   confirm: (continuation: string) => Promise<unknown>,
 ): Promise<string | null> {
   if (typeof rd !== "string") return null;
   try {
     const { protocol, pathname } = new URL(rd);
-    if (!/^https?:$/.test(protocol) || AUTHORIZE_PATH.test(pathname)) {
+    if (!/^https?:$/.test(protocol)) return null;
+    if (AUTHORIZE_PATH.test(pathname) && !authorizationContinuation(rd, rd)) {
       return null;
     }
     await confirm(rd);
@@ -160,10 +164,7 @@ export function useLoginSuccess(
     const { rd } = router.currentRoute.value.query;
     const back = options.issuerOrigin
       ? (authorizationContinuation(rd, options.issuerOrigin) ??
-        (await confirmedConsolePage(
-          rd,
-          options.readContext ?? readSignInContext,
-        )))
+        (await confirmedReturn(rd, options.readContext ?? readSignInContext)))
       : null;
     if (back) {
       (options.leaveTo ?? ((url: string) => window.location.assign(url)))(back);

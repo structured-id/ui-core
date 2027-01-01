@@ -15,10 +15,7 @@
 import { ref } from "vue";
 import { PublicUiSettingsServiceClient } from "@structured-id/proto/sid/v1/ui/public_settings.client";
 import { getTransport } from "../../index";
-
-/** The local sign-in methods a page knows how to show. */
-const PASSWORD_METHOD = "opaque";
-const PASSKEY_METHOD = "webauthn";
+import { PASSKEY_METHOD, PASSWORD_METHOD } from "./signInMethods";
 
 /** What the sign-in page offers. */
 export interface SignInOffer {

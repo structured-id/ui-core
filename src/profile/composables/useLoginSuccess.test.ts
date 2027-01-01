@@ -223,6 +223,54 @@ describe("useLoginSuccess (BFF cookie mode)", () => {
     expect(mockCheckBffSession).not.toHaveBeenCalled();
   });
 
+  // The standard pages served by an application's own frontend stand at
+  // another origin than the issuer: the request returns there once the
+  // installation confirms it. Bug prevented: a user who registered or signed
+  // in on the application's page was left in the account pages, the
+  // application's request lost.
+  it("returns to a request at another origin the installation confirms", async () => {
+    const leaveTo = vi.fn();
+    const readContext = vi.fn().mockResolvedValue({ issuer: ISSUER });
+    const { result, router } = await withApp(
+      () =>
+        useLoginSuccess("/account", {
+          issuerOrigin: "https://app.example.com",
+          leaveTo,
+          readContext,
+        }),
+      `/login?rd=${encodeURIComponent(CONTINUATION)}`,
+    );
+
+    await result.onLoginSuccess();
+
+    expect(readContext).toHaveBeenCalledExactlyOnceWith(CONTINUATION);
+    expect(leaveTo).toHaveBeenCalledExactlyOnceWith(CONTINUATION);
+    expect(router.currentRoute.value.path).toBe("/login");
+  });
+
+  // The same request refused by the installation is another server's: it is
+  // not followed.
+  it("follows no request at another origin the installation refuses", async () => {
+    mockCheckBffSession.mockResolvedValue(null);
+    const leaveTo = vi.fn();
+    const readContext = vi.fn().mockRejectedValue(new Error("refused"));
+    const { result, router } = await withApp(
+      () =>
+        useLoginSuccess("/account", {
+          issuerOrigin: "https://app.example.com",
+          leaveTo,
+          readContext,
+        }),
+      `/login?rd=${encodeURIComponent(CONTINUATION)}`,
+    );
+
+    await result.onLoginSuccess();
+
+    expect(readContext).toHaveBeenCalledExactlyOnceWith(CONTINUATION);
+    expect(leaveTo).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.path).toBe("/account");
+  });
+
   // A page the installation does not confirm, or an authorization endpoint's
   // address that is no valid continuation, is never followed; the latter is
   // not even asked about. Bug prevented: an open redirect through the

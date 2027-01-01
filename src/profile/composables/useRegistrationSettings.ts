@@ -12,6 +12,7 @@ import { PublicUiSettingsServiceClient } from "@structured-id/proto/sid/v1/ui/pu
 import { PrincipalType } from "@structured-id/proto/sid/v1/identity/identity";
 import { getTransport } from "../../index";
 import type { AcceptedPrincipalType } from "../../quasar/principalInputTexts";
+import { PASSKEY_METHOD } from "./signInMethods";
 
 /** What an ordinary registration admits. */
 export interface RegistrationSettings {
@@ -25,6 +26,8 @@ export interface RegistrationSettings {
   principalTypes: AcceptedPrincipalType[];
   /** The shortest username admitted; none where no username registers. */
   usernameMinLength: number | undefined;
+  /** The installation serves passkeys, so a registration can end in one. */
+  passkeys: boolean;
 }
 
 /** The name of a published type, for the types a page has a field for. */
@@ -57,5 +60,6 @@ export async function readRegistrationSettings(): Promise<RegistrationSettings> 
     usernameMinLength: principalTypes.includes("username")
       ? response.registrationUsernameMinLength
       : undefined,
+    passkeys: response.signInMethods.includes(PASSKEY_METHOD),
   };
 }

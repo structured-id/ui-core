@@ -12,14 +12,15 @@ const mocks = vi.hoisted(() => ({
   }),
   getRegistrationStats: vi.fn().mockResolvedValue({ response: {} }),
   createInvite: vi.fn(),
-  listApplications: vi.fn().mockResolvedValue({
-    response: { applications: [] },
-  }),
+  bulkCreateInvites: vi.fn(),
+  listProjects: vi.fn(),
+  listApplications: vi.fn(),
   copyToClipboard: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@structured-id/proto/sid/v1/projects/projects.client", () => ({
   ProjectServiceClient: class {
+    listProjects = mocks.listProjects;
     listApplications = mocks.listApplications;
   },
 }));
@@ -33,6 +34,7 @@ vi.mock("@structured-id/proto/sid/v1/admin/enrollment.client", () => ({
     listInvites = mocks.listInvites;
     getRegistrationStats = mocks.getRegistrationStats;
     createInvite = mocks.createInvite;
+    bulkCreateInvites = mocks.bulkCreateInvites;
   },
 }));
 
@@ -41,9 +43,10 @@ vi.mock("quasar", () => ({
   copyToClipboard: mocks.copyToClipboard,
 }));
 
-import { ApplicationId, InviteId } from "@structured-id/ids";
+import { ApplicationId, InviteId, ProjectId } from "@structured-id/ids";
 import { Application } from "@structured-id/proto/sid/v1/projects/projects";
 import { Invite } from "@structured-id/proto/sid/v1/admin/enrollment";
+import InviteTargetSelect from "#admin/components/InviteTargetSelect.vue";
 import EnrollmentPolicyPage from "./EnrollmentPolicyPage.vue";
 import { EnrollmentMode } from "#admin/stores/enrollment";
 import { quasarStubs } from "#admin/test-utils/quasar-stubs";
@@ -103,6 +106,23 @@ describe("EnrollmentPolicyPage", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
+    mocks.listProjects.mockResolvedValue({
+      response: {
+        projects: [
+          {
+            id: ProjectId.parse(
+              "0192f3a4-7c1e-7b2a-9d4e-3f5a6b7c8d02",
+            ).toWire(),
+            name: "Partners",
+            isSystem: false,
+          },
+        ],
+        nextPageToken: "",
+      },
+    });
+    mocks.listApplications.mockResolvedValue({
+      response: { applications: [], nextPageToken: "" },
+    });
   });
 
   // The installation refuses a policy without its invite defaults (they are
@@ -144,6 +164,7 @@ describe("EnrollmentPolicyPage", () => {
     mocks.listApplications.mockResolvedValue({
       response: {
         applications: [notes, Application.create({ name: "No pages" })],
+        nextPageToken: "",
       },
     });
     const link = "https://app.example.net/join?invite=ABCD1234";
@@ -154,19 +175,46 @@ describe("EnrollmentPolicyPage", () => {
         link,
       }),
     });
+    mocks.bulkCreateInvites.mockResolvedValue({ response: { invites: [] } });
     const page = await mountPage();
 
-    // Only an application with an invite page can be chosen.
-    const target = page.findComponent('[data-test="invited-to"]') as VueWrapper<
+    // Only an application with an invite page can be chosen, one of any
+    // project, for a single invite and for many.
+    const target = page
+      .findComponent(InviteTargetSelect)
+      .findComponent(quasarStubs.QSelect) as VueWrapper<
       ComponentPublicInstance<Record<string, unknown>>
     >;
-    expect(target.props("options")).toEqual([notes]);
-    target.vm.$emit("update:modelValue", notes);
+    expect(target.props("options")).toEqual([
+      { id: notes.id, label: "Notes (Partners)" },
+    ]);
+    target.vm.$emit("update:modelValue", notes.id);
+    await press(page, "Generate");
+    expect(mocks.bulkCreateInvites.mock.calls[0][0].applicationId).toEqual(
+      notes.id,
+    );
     await press(page, "Create");
     expect(mocks.createInvite.mock.calls[0][0].applicationId).toEqual(notes.id);
 
     await page.find('[data-test="copy-link"]').trigger("click");
     expect(mocks.copyToClipboard).toHaveBeenCalledWith(link);
+  });
+
+  // Bug prevented: a list that could not be read looking like "no
+  // application has an invite page", and the invite silently made for the
+  // installation's own page.
+  it("says when the applications could not be read, and reads them again", async () => {
+    mocks.getEnrollmentPolicy.mockResolvedValue({
+      response: stored(EnrollmentMode.INVITE_ONLY),
+    });
+    mocks.listProjects.mockRejectedValueOnce(new Error("unavailable"));
+    const page = await mountPage();
+    const unread = page.find('[data-test="targets-unread"]');
+    expect(unread.text()).toContain("installation's own page");
+
+    await unread.find("button").trigger("click");
+    await flushPromises();
+    expect(page.find('[data-test="targets-unread"]').exists()).toBe(false);
   });
 
   // An invite whose page was withdrawn has no link; its code still works.

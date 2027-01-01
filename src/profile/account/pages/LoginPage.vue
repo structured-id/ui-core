@@ -159,8 +159,8 @@ function loginPassingCaptcha(
 }
 
 // Back to the authorization request the issuer sent the browser here for
-// (`rd`, validated against this installation's origin) or the console page
-// the installation confirms, or into the account pages.
+// (`rd`, at this page's origin or confirmed by the installation) or the
+// console page the installation confirms, or into the account pages.
 const { onLoginSuccess } = useLoginSuccess("/account", {
   issuerOrigin: window.location.origin,
 });
@@ -186,6 +186,16 @@ const localAdmitted = computed(
   () => request.value === "direct" || !!context.value?.local,
 );
 
+/**
+ * Where the request's issuer is: this page's own origin, or, on a page an
+ * application's frontend serves, the one the installation confirmed.
+ */
+const issuerOrigin = computed(() =>
+  request.value === "confirmed" && context.value
+    ? new URL(context.value.issuer).origin
+    : window.location.origin,
+);
+
 // The issuers this installation registered for signing in through, for the
 // request the browser was sent here to complete, confirmed by their own read.
 // For a confirmed request they are offered only when its issuer admits its
@@ -195,7 +205,7 @@ const {
   leaving,
   load,
   signInThrough,
-} = useSignInConnections(() => route.query.rd, window.location.origin, {
+} = useSignInConnections(() => route.query.rd, issuerOrigin, {
   withoutPasskeyOffer: (leave) => withoutPasskeyOffer(leave),
 });
 const connections = computed(() =>
@@ -216,6 +226,9 @@ const nextPage = computed(() => {
 /** Read the request; a sign-in already begun continues on its own page. */
 async function loadContext() {
   await readContext();
+  // Read with the page for an issuer at its own origin; for another one only
+  // now, when it is confirmed.
+  if (issuerOrigin.value !== window.location.origin) void load();
   if (request.value === "confirmed" && nextPage.value) {
     await router.replace(withContinuation(nextPage.value, route.query));
   }

@@ -105,14 +105,18 @@ describe("ApplicationPagesCard", () => {
     });
   });
 
-  // What is tested: an action without a page says where its user goes, and
-  // paths are not accepted without the frontend they belong to.
-  it("says what stays on the installation's pages", async () => {
+  // What is tested: an action without a page says what happens to each kind
+  // of request, and paths are not accepted without the frontend they belong
+  // to. Bug prevented: a link on the installation's page promised to an
+  // integration whose own request is refused and mails nothing.
+  it("says what happens to an action without a page", async () => {
     const w = mountCard({ frontendUrl: FRONTEND, signInPath: "/sign-in" });
     expect(input(w, "signInPath").props("hint")).toBe(`${FRONTEND}/sign-in`);
-    expect(input(w, "passwordResetPath").props("hint")).toBe(
-      "The link opens the installation's page",
-    );
+    for (const link of ["passwordResetPath", "magicLinkPath"]) {
+      const hint = input(w, link).props("hint");
+      expect(hint).toContain("its own requests are refused");
+      expect(hint).toContain("sign-in page still mails a link");
+    }
 
     await enter(w, "frontend-url", "");
     const [rule] = input(w, "frontend-url").props("rules") as ((

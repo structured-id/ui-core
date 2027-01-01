@@ -6,6 +6,7 @@ import {
   SystemIntegration,
   type Application,
   type CreateApplicationRequest,
+  type Project,
   type ResourceAccess,
   type UpdateApplicationRequest,
   type UpdateClientRoleRequest,
@@ -40,6 +41,31 @@ export function isManagedApplication(app: Application): boolean {
 export const OPERATED_HINT =
   "When both an application and the resource it signs in for (or the issuer's UserInfo) are the organization's own, an ordinary sign-in asks no separate consent to profile fields. From a profile of another issuer the application gets only the fields already allowed for this use. Other permissions may still need the user's consent.";
 
+/** An application users can be invited to, named for a choice among all. */
+export interface InviteTarget {
+  id: NonNullable<Application["id"]>;
+  label: string;
+}
+
+/** Every application of the project, page by page. */
+async function readApplications(
+  client: ProjectServiceClient,
+  projectId: Project["id"],
+): Promise<Application[]> {
+  const all: Application[] = [];
+  let pageToken = "";
+  do {
+    const { response } = await client.listApplications({
+      projectId,
+      pageSize: 100,
+      pageToken,
+    });
+    all.push(...response.applications);
+    pageToken = response.nextPageToken;
+  } while (pageToken);
+  return all;
+}
+
 export const useApplicationsStore = defineStore("applications", () => {
   const applications = ref<Application[]>([]);
   const loading = ref(false);
@@ -64,24 +90,42 @@ export const useApplicationsStore = defineStore("applications", () => {
     }
   }
 
-  /** Every application of the project, page by page: the list page searches and pages locally. */
+  /**
+   * The applications with an invite page, of every project of the
+   * installation; one outside the system project is named with its project.
+   */
+  async function readInviteTargets(): Promise<InviteTarget[]> {
+    const client = getClient();
+    const targets: InviteTarget[] = [];
+    let pageToken = "";
+    do {
+      const { response } = await client.listProjects({
+        pageSize: 100,
+        pageToken,
+      });
+      for (const project of response.projects) {
+        for (const app of await readApplications(client, project.id)) {
+          if (!app.id || !app.pages?.invitationPath) continue;
+          const label = project.isSystem
+            ? app.name
+            : `${app.name} (${project.name})`;
+          targets.push({ id: app.id, label });
+        }
+      }
+      pageToken = response.nextPageToken;
+    } while (pageToken);
+    return targets;
+  }
+
+  /** The applications of the project: the list page searches and pages locally. */
   async function fetchApplications(projectId: ProjectId) {
     loading.value = true;
     error.value = null;
     try {
-      const client = getClient();
-      const all: Application[] = [];
-      let pageToken = "";
-      do {
-        const { response } = await client.listApplications({
-          projectId: projectId.toWire(),
-          pageSize: 100,
-          pageToken,
-        });
-        all.push(...response.applications);
-        pageToken = response.nextPageToken;
-      } while (pageToken);
-      applications.value = all;
+      applications.value = await readApplications(
+        getClient(),
+        projectId.toWire(),
+      );
     } catch (err) {
       error.value =
         err instanceof Error ? err.message : "Failed to load applications";
@@ -244,6 +288,7 @@ export const useApplicationsStore = defineStore("applications", () => {
     currentApp,
     lastCreatedSecret,
     activeCount,
+    readInviteTargets,
     fetchApplications,
     createApplication,
     getApplication,

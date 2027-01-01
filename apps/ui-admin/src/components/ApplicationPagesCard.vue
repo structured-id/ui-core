@@ -3,8 +3,9 @@
     <div class="text-subtitle2">Authentication pages</div>
     <div class="text-caption text-grey">
       Pages this application's own frontend serves for sign-in and emailed
-      links. An action without a page here opens on the installation's own
-      pages.
+      links. Without a page here, users sign in, register and recover their
+      accounts on the installation's own pages. A reset or sign-in link the
+      application itself requests needs its page here.
     </div>
     <q-input
       v-model.trim="form.frontendUrl"
@@ -91,7 +92,15 @@ const store = useApplicationsStore();
 
 type PathField = Exclude<keyof ApplicationPages, "frontendUrl">;
 
-/** The pages by purpose, and where a user goes without one. */
+/**
+ * A mailed link without a page. Naming the application in the request asks
+ * for its page, which there is none of; a user who came to the
+ * installation's sign-in page gets that page's own link.
+ */
+const NO_LINK_PAGE =
+  "Without it, its own requests are refused and send nothing. The installation's sign-in page still mails a link to its own page";
+
+/** The pages by purpose, and what happens without one. */
 const PAGES: { field: PathField; label: string; without: string }[] = [
   {
     field: "signInPath",
@@ -106,7 +115,7 @@ const PAGES: { field: PathField; label: string; without: string }[] = [
   {
     field: "passwordResetPath",
     label: "Password reset link",
-    without: "The link opens the installation's page",
+    without: NO_LINK_PAGE,
   },
   {
     field: "invitationPath",
@@ -116,7 +125,7 @@ const PAGES: { field: PathField; label: string; without: string }[] = [
   {
     field: "magicLinkPath",
     label: "Sign-in link",
-    without: "The link opens the installation's page",
+    without: NO_LINK_PAGE,
   },
   {
     field: "returnPath",

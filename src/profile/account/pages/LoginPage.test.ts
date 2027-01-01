@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { ref, type Ref } from "vue";
+import { ref, toValue, type MaybeRefOrGetter, type Ref } from "vue";
 
 interface Offer {
   registration: boolean;
@@ -44,6 +44,7 @@ const page = vi.hoisted(() => ({
   // What the issuer answers about the page's request.
   request: "confirmed" as string,
   context: null as null | {
+    issuer: string;
     clientName: string;
     local: boolean;
     federation: boolean;
@@ -60,7 +61,12 @@ const page = vi.hoisted(() => ({
   login: vi.fn(),
 }));
 
-const CONFIRMED = { clientName: "Notes", local: true, federation: true };
+const CONFIRMED = {
+  issuer: window.location.origin,
+  clientName: "Notes",
+  local: true,
+  federation: true,
+};
 
 vi.mock("../../index", () => ({
   SECOND_FACTOR_PATH: "/account/login/mfa",
@@ -115,17 +121,17 @@ vi.mock("../../index", () => ({
   },
   useSignInConnections: (
     rd: () => unknown,
-    origin: string,
+    origin: MaybeRefOrGetter<string>,
     options: typeof page.connectionOptions,
   ) => {
     page.connectionOptions = options;
     const connections = ref<{ handle: string; name: string }[]>([]);
     page.rd.push(rd());
-    page.origin.push(origin);
     return {
       connections,
       leaving: ref<string | null>(null),
       load: page.load.mockImplementation(async () => {
+        page.origin.push(toValue(origin));
         connections.value = page.listed;
       }),
       signInThrough: page.signInThrough,
@@ -330,6 +336,16 @@ describe("the sign-in page's entry connections", () => {
     expect(page.load).toHaveBeenCalledOnce();
     expect(page.rd).toEqual([RD]);
     expect(page.origin).toEqual([window.location.origin]);
+  });
+
+  // What is tested: on a page an application's frontend serves, the
+  // connections are read for the issuer the installation confirmed.
+  // Bug prevented: the federated entry missing from an application's own
+  // sign-in page, whose origin is not the issuer's.
+  it("reads the connections of an issuer confirmed at another origin", async () => {
+    page.context = { ...CONFIRMED, issuer: "https://sid.example.com" };
+    await shown();
+    expect(page.origin.at(-1)).toBe("https://sid.example.com");
   });
 
   // What is tested: an installation without connections shows local

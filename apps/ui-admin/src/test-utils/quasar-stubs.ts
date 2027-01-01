@@ -96,6 +96,7 @@ export const quasarStubs = {
   QCardActions: { template: "<div><slot /></div>" },
   QIcon: { template: "<i />" },
   QTooltip: { template: "<span><slot /></span>" },
+  QSkeleton: { template: '<div class="q-skeleton" />' },
   QLinearProgress: { template: '<div class="q-linear-progress" />' },
   QTabs: { template: "<div><slot /></div>", props: ["modelValue"] },
   QTab: {

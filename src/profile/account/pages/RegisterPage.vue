@@ -47,7 +47,7 @@
         @success="afterRegistration"
       />
       <q-btn
-        v-if="emailRegisters"
+        v-if="passkeyRegisters"
         flat
         no-caps
         color="primary"
@@ -74,6 +74,7 @@ import {
   SidRegistrationForm,
   getEnrollmentPolicy,
   getInstanceStatus,
+  passkeysSupported,
   readRegistrationSettings,
   useLoginSuccess,
   type LoginSuccessResult,
@@ -109,10 +110,17 @@ const initialInviteCode =
 
 /** Registering with an emailed code and a passkey instead of a password. */
 const withPasskey = ref(false);
-/** That registration takes an email: offered where an email registers. */
-const emailRegisters = computed(
+/** The installation serves passkeys; not assumed before it says so. */
+const servesPasskeys = ref(false);
+/**
+ * That registration takes an email and ends in a passkey: offered where an
+ * email registers and both the installation and the browser can make one.
+ */
+const passkeyRegisters = computed(
   () =>
-    claimRequired.value || !!admitted.value?.principalTypes.includes("email"),
+    servesPasskeys.value &&
+    passkeysSupported() &&
+    (claimRequired.value || !!admitted.value?.principalTypes.includes("email")),
 );
 
 /** The sign-in the registration ended with, handed on once the form closes. */
@@ -127,11 +135,17 @@ let signedIn: LoginSuccessResult | null = null;
 async function load() {
   state.value = "loading";
   admitted.value = undefined;
+  servesPasskeys.value = false;
   try {
     const status = await getInstanceStatus();
     claimRequired.value = status.claim === AdministratorClaim.OPEN;
     if (claimRequired.value) {
       state.value = "open";
+      // Settings that cannot be read leave the claim its password form.
+      servesPasskeys.value = await readRegistrationSettings().then(
+        (settings) => settings.passkeys,
+        () => false,
+      );
       return;
     }
     const policy = await getEnrollmentPolicy();
@@ -155,6 +169,7 @@ async function load() {
       return;
     }
     admitted.value = settings;
+    servesPasskeys.value = settings.passkeys;
     state.value = "open";
   } catch (e) {
     unavailableText.value = refusalMessage(

@@ -505,19 +505,7 @@
             class="q-mb-md"
           />
 
-          <q-select
-            v-if="inviteApplications.length"
-            v-model="invitedTo"
-            :options="inviteApplications"
-            option-label="name"
-            label="Registers at (optional)"
-            hint="Left empty, the link opens the installation's own page"
-            outlined
-            dense
-            clearable
-            class="q-mb-md"
-            data-test="invited-to"
-          />
+          <invite-target-select v-model="invitedTo" class="q-mb-md" />
 
           <q-expansion-item
             dense
@@ -630,17 +618,7 @@
             clearable
             class="q-mb-md"
           />
-          <q-select
-            v-if="inviteApplications.length"
-            v-model="invitedTo"
-            :options="inviteApplications"
-            option-label="name"
-            label="Registers at (optional)"
-            hint="Left empty, the links open the installation's own page"
-            outlined
-            dense
-            clearable
-          />
+          <invite-target-select v-model="invitedTo" />
         </q-card-section>
 
         <q-card-actions align="right">
@@ -659,7 +637,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import { copyToClipboard, useQuasar } from "quasar";
 import {
   useEnrollmentStore,
@@ -676,14 +654,13 @@ import {
 } from "#admin/stores/enrollment";
 import type { Invite, InviteConfig } from "#admin/stores/enrollment";
 import { Timestamp } from "@structured-id/proto/google/protobuf/timestamp";
-import type { Application } from "@structured-id/proto/sid/v1/projects/projects";
-import { useApplicationsStore } from "#admin/stores/applications";
-import { InviteId, ProjectId, required } from "@structured-id/ids";
+import type { InviteTarget } from "#admin/stores/applications";
+import InviteTargetSelect from "#admin/components/InviteTargetSelect.vue";
+import { InviteId, required } from "@structured-id/ids";
 import { shown } from "#admin/ids";
 
 const $q = useQuasar();
 const store = useEnrollmentStore();
-const applications = useApplicationsStore();
 const tab = ref("policy");
 
 // ── Policy state ──
@@ -801,13 +778,10 @@ const metaKey = ref("");
 const metaValue = ref("");
 
 /**
- * The application the invited users register at, of those that serve an
- * invite page; none for the installation's own registration page.
+ * The application the invited users register at; none for the installation's
+ * own registration page. Chosen anew each time a dialog opens.
  */
-const invitedTo = ref<Application | null>(null);
-const inviteApplications = computed(() =>
-  applications.applications.filter((app) => !!app.pages?.invitationPath),
-);
+const invitedTo = ref<InviteTarget["id"] | null>(null);
 
 /** Says why no invite was created; the dialog stays open. */
 function refused() {
@@ -832,7 +806,7 @@ async function doCreateInvite() {
       expiresAt: newInviteExpiry.value ? new Date(newInviteExpiry.value) : null,
     },
     { ...newInviteMetadata.value },
-    invitedTo.value?.id,
+    invitedTo.value ?? undefined,
   );
   if (!invite) {
     refused();
@@ -842,7 +816,6 @@ async function doCreateInvite() {
     newInviteMaxUses.value = 1;
     newInviteExpiry.value = null;
     newInviteMetadata.value = {};
-    invitedTo.value = null;
   }
 }
 
@@ -870,6 +843,10 @@ const bulkCount = ref(5);
 const bulkMaxUses = ref(1);
 const bulkExpiry = ref<string | null>(null);
 
+watch([showCreateInviteDialog, showBulkDialog], () => {
+  invitedTo.value = null;
+});
+
 async function doBulkCreate() {
   const created = await store.bulkCreateInvites(
     bulkCount.value,
@@ -878,13 +855,12 @@ async function doBulkCreate() {
       expiresAt: bulkExpiry.value ? new Date(bulkExpiry.value) : null,
     },
     {},
-    invitedTo.value?.id,
+    invitedTo.value ?? undefined,
   );
   if (!created.length) {
     refused();
   } else {
     showBulkDialog.value = false;
-    invitedTo.value = null;
     $q.notify({
       type: "positive",
       message: `${created.length} invite codes generated`,
@@ -900,6 +876,5 @@ onMounted(async () => {
   await readPolicy();
   store.fetchInvites();
   store.fetchRegistrationStats(statsPeriod.value);
-  applications.fetchApplications(ProjectId.system());
 });
 </script>
