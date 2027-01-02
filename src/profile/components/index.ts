@@ -5,6 +5,7 @@ export { default as SidSignInPending } from "./SidSignInPending.vue";
 export { default as SidRegistrationForm } from "./SidRegistrationForm.vue";
 export type { RegistrationExtras } from "./SidRegistrationForm.vue";
 export { default as SidPasskeyRegistration } from "./SidPasskeyRegistration.vue";
+export { default as SidEmailCode } from "./SidEmailCode.vue";
 export { default as SidMfaChallenge } from "./SidMfaChallenge.vue";
 export type { MfaMethod } from "./SidMfaChallenge.vue";
 

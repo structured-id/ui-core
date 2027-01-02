@@ -120,8 +120,37 @@ describe("the consent review", () => {
       [{ name: "email", sharing: ClaimSharing.SUBSCRIBED }],
       [],
       [],
+      false,
     );
   });
+
+  // The invitation is accepted only by an answer of its own: approving waits
+  // for it, either answer signs in, and a review read anew asks again.
+  // Bug prevented: a sign-in that told the site whose invitation it was
+  // without the holder saying so.
+  it.each([true, false])(
+    "asks whether the invitation is accepted (%s)",
+    async (accepted) => {
+      const invited = {
+        ...review(1n, [EMAIL]),
+        invitation: { siteName: "Recipes", applicationName: "" },
+      };
+      api.getConsent.mockResolvedValue(invited);
+      api.submitConsent.mockRejectedValueOnce(new Error("ABORTED"));
+      api.getFlowState.mockResolvedValue(AWAITING);
+      const c = useConsentReview(() => "op", leave);
+      await c.load();
+
+      expect(c.complete.value).toBe(false);
+      c.linkInvitation.value = accepted;
+      expect(c.complete.value).toBe(true);
+      await c.decide(ConsentDecision.APPROVE);
+
+      expect(api.submitConsent.mock.calls[0][5]).toBe(accepted);
+      expect(c.linkInvitation.value).toBeNull();
+      expect(c.complete.value).toBe(false);
+    },
+  );
 
   // Regression: a review that could not be read anew left the old review on
   // the page, so its approval stayed available. A failed refresh shows no
@@ -202,6 +231,7 @@ describe("the consent review", () => {
       ],
       [given],
       [],
+      false,
     );
   });
 
@@ -241,6 +271,7 @@ describe("the consent review", () => {
       [{ name: "phone_number", sharing: ClaimSharing.STATIC }],
       [],
       [phone],
+      false,
     );
   });
 

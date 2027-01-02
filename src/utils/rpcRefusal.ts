@@ -138,6 +138,18 @@ export function rpcReason(
 }
 
 /**
+ * What a registration refused as restricted is missing (`requirement` of
+ * REGISTRATION_RESTRICTED: `invite`, `verified_email`, …); null for any
+ * other error.
+ */
+export function registrationRequirement(err: unknown): string | null {
+  const refusal = rpcRefusal(err);
+  return refusal?.reasonCode === ErrorReason.REGISTRATION_RESTRICTED
+    ? (refusal.metadata["requirement"] ?? null)
+    : null;
+}
+
+/**
  * What each of SID's reasons means to the user who made the call. The
  * status message is written for developers and is never shown; a reason
  * added to the proto without a text here fails the type check.

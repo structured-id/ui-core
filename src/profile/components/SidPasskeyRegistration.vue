@@ -45,40 +45,13 @@
         />
       </q-form>
 
-      <q-form
-        v-else-if="step === 'code'"
-        class="q-gutter-md"
-        @submit="onVerify"
-      >
-        <div class="text-body2">We sent a code to {{ maskedTarget }}.</div>
-        <q-input
-          v-model="code"
-          label="Code"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          outlined
-          :maxlength="codeLength"
-          :rules="[
-            (v: string) =>
-              v.length === codeLength || `Enter the ${codeLength}-digit code`,
-          ]"
-        />
-        <q-btn
-          type="submit"
-          color="primary"
-          label="Confirm"
-          class="full-width"
-          :loading="busy"
-        />
-        <q-btn
-          flat
-          color="primary"
-          label="Send a new code"
-          class="full-width"
-          :disable="busy"
-          @click="onResend"
-        />
-      </q-form>
+      <sid-email-code
+        v-else-if="step === 'code' && codeSession"
+        :session="codeSession"
+        :masked-target="maskedTarget"
+        :code-length="codeLength"
+        @confirmed="step = 'passkey'"
+      />
 
       <div v-else-if="step === 'passkey'" class="q-gutter-md">
         <q-input
@@ -107,7 +80,7 @@
  * Registration without a password: a code mailed to the address confirms it,
  * and the account's first credential is a passkey created on this page.
  */
-import { ref } from "vue";
+import { ref, shallowRef } from "vue";
 import type { OtpSessionId } from "@structured-id/ids";
 import {
   PasskeyError,
@@ -118,10 +91,9 @@ import {
 import {
   passkeyRegistrationFinish,
   passkeyRegistrationStart,
-  resendEmailRegistration,
   startEmailRegistration,
-  verifyEmailRegistration,
 } from "../composables/useAuthApi";
+import SidEmailCode from "./SidEmailCode.vue";
 import {
   passkeyCeremony,
   type PasskeySignIn,
@@ -157,11 +129,10 @@ const error = ref<string | null>(null);
 const email = ref("");
 const claimToken = ref("");
 const inviteCode = ref(props.initialInviteCode ?? "");
-const code = ref("");
 const label = ref("");
 const maskedTarget = ref("");
 const codeLength = ref(6);
-let codeSession: OtpSessionId | null = null;
+const codeSession = shallowRef<OtpSessionId | null>(null);
 /** The address the code went to: the account's once it is registered. */
 let registeredEmail = "";
 
@@ -190,26 +161,11 @@ function onStart() {
         : inviteCode.value.trim() || undefined,
     });
     registeredEmail = address;
-    codeSession = started.otpSessionId;
+    codeSession.value = started.otpSessionId;
     maskedTarget.value = started.maskedTarget;
     codeLength.value = started.codeLength || 6;
-    code.value = "";
     step.value = "code";
   }, "The code could not be sent");
-}
-
-function onResend() {
-  return run(async () => {
-    if (codeSession) await resendEmailRegistration(codeSession);
-  }, "A new code could not be sent");
-}
-
-function onVerify() {
-  return run(async () => {
-    if (!codeSession) return;
-    await verifyEmailRegistration(codeSession, code.value.trim());
-    step.value = "passkey";
-  }, "The code could not be confirmed");
 }
 
 /**

@@ -27,8 +27,28 @@
       <q-card-section v-if="review.scopes.length">
         <div class="text-subtitle2">Access</div>
         <q-chip v-for="scope in review.scopes" :key="scope" dense>
-          {{ scope }}
+          {{ consentScopeLabel(scope) }}
         </q-chip>
+      </q-card-section>
+
+      <q-card-section v-if="review.invitation" data-test="consent-invitation">
+        <div class="text-subtitle2">Invitation</div>
+        <div class="text-body2">{{ invitationText(review.invitation) }}</div>
+        <div class="text-caption text-grey-7 q-mb-sm">
+          Sent to {{ invitedAs(review.invitation) }}. Accepting tells
+          {{ review.invitation.siteName || "the inviting site" }} that this is
+          your account there. You can sign in without accepting.
+        </div>
+        <q-option-group
+          v-model="linkInvitation"
+          :options="[
+            { value: true, label: 'Accept with this account' },
+            { value: false, label: 'Sign in only' },
+          ]"
+          :disable="unconfirmed"
+          type="radio"
+          dense
+        />
       </q-card-section>
 
       <q-card-section v-if="unconfirmed">
@@ -201,9 +221,12 @@ import {
   confirmsAlone,
   consentClaimLabel,
   consentConfirmationLabel,
+  consentScopeLabel,
   consentSharingLabel,
   consentValueLabel,
   consentVerificationLabel,
+  invitationText,
+  invitedAs,
   useConsentReview,
   type ConsentClaim,
   type FlowState,
@@ -226,6 +249,7 @@ const finished = ref<string | null>(null);
 const {
   review,
   choices,
+  linkInvitation,
   parts,
   approvedBefore,
   complete,

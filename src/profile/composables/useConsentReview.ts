@@ -40,6 +40,12 @@ export function useConsentReview(reference: () => string, leave: ConsentLeave) {
   const review = ref<ConsentDetails | null>(null);
   /** The sharing chosen for each value of the shown review. */
   const choices = reactive<Record<string, ClaimSharing>>({});
+  /**
+   * Whether the user accepts the invitation the review shows as this account;
+   * none until they say so. Decided apart from the sign-in: approving alone
+   * tells the site nothing about the invitation.
+   */
+  const linkInvitation = ref<boolean | null>(null);
   const loading = ref(false);
   const deciding = ref<ConsentDecision | null>(null);
   /** Why the review cannot be shown, or the operation cannot go on. */
@@ -83,12 +89,14 @@ export function useConsentReview(reference: () => string, leave: ConsentLeave) {
   });
 
   /**
-   * Every value has its sharing chosen, and nothing required is missing: an
-   * approval without a required value cannot complete the sign-in.
+   * Every value has its sharing chosen, a shown invitation its answer, and
+   * nothing required is missing: an approval without a required value cannot
+   * complete the sign-in.
    */
   const complete = computed(
     () =>
       parts.value.requiredMissing.length === 0 &&
+      (!review.value?.invitation || linkInvitation.value !== null) &&
       parts.value.offered.every((claim) => choices[claim.name] !== undefined),
   );
 
@@ -111,6 +119,7 @@ export function useConsentReview(reference: () => string, leave: ConsentLeave) {
     review.value = null;
     failure.value = null;
     for (const name of Object.keys(choices)) delete choices[name];
+    linkInvitation.value = null;
     try {
       const details = await getConsent(reference());
       if (details.step === AuthorizationStep.AWAITING_PRESENTATION) {
@@ -209,7 +218,16 @@ export function useConsentReview(reference: () => string, leave: ConsentLeave) {
       return;
     }
     try {
-      settle(await submitConsent(shown, decision, chosen, presented, attested));
+      settle(
+        await submitConsent(
+          shown,
+          decision,
+          chosen,
+          presented,
+          attested,
+          shown.invitation !== undefined && linkInvitation.value === true,
+        ),
+      );
     } catch (e) {
       // The answer may have been lost after the decision was recorded: the
       // operation's state says whether it stands, never this failure.
@@ -250,6 +268,7 @@ export function useConsentReview(reference: () => string, leave: ConsentLeave) {
   return {
     review,
     choices,
+    linkInvitation,
     parts,
     approvedBefore,
     complete,

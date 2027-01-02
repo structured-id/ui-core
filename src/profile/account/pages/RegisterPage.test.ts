@@ -11,9 +11,17 @@ const api = vi.hoisted(() => ({
   login: vi.fn(),
   onLoginSuccess: vi.fn(),
   passkeysSupported: vi.fn(),
+  startEmailRegistration: vi.fn(),
 }));
 
 vi.mock("../../index", () => ({
+  SidEmailCode: {
+    name: "SidEmailCode",
+    props: ["session", "maskedTarget", "codeLength"],
+    emits: ["confirmed"],
+    template: "<form />",
+  },
+  startEmailRegistration: api.startEmailRegistration,
   AdministratorClaim: { UNSPECIFIED: 0, OPEN: 1, CLAIMED: 2 },
   EnrollmentMode: {
     UNSPECIFIED: 0,
@@ -51,6 +59,9 @@ vi.mock("../../index", () => ({
 
 vi.mock("../../../index", () => ({
   refusalMessage: (_e: unknown, fallback: string) => fallback,
+  registrationRequirement: (e: { requirement?: string }) =>
+    e.requirement ?? null,
+  rpcReason: (e: { reason?: string }) => e.reason ?? null,
 }));
 
 vi.mock("../config", () => ({
@@ -76,6 +87,12 @@ function mountPage() {
       stubs: {
         CeremonyFrame: { template: "<div><slot /></div>" },
         QCard: { template: "<div><slot /></div>" },
+        QDialog: {
+          props: ["modelValue"],
+          template: "<div v-if='modelValue'><slot /></div>",
+        },
+        QCardSection: { template: "<div><slot /></div>" },
+        QCardActions: { template: "<div><slot /></div>" },
         QSkeleton: true,
         QBtn: true,
         QBanner: { template: "<div><slot /><slot name='action' /></div>" },
@@ -402,5 +419,134 @@ describe("RegisterPage", () => {
     });
     await flushPromises();
     expect(api.onLoginSuccess).toHaveBeenCalledWith(signedIn);
+  });
+
+  describe("an invitation mailed to the address", () => {
+    type Register = (...a: unknown[]) => Promise<void>;
+    const INVITED = { inviteCode: "ABCD1234" };
+    const unconfirmed = () =>
+      Object.assign(new Error("restricted"), { requirement: "verified_email" });
+
+    async function invited(settings = {}) {
+      api.getInstanceStatus.mockResolvedValue({ claim: 2 });
+      api.getEnrollmentPolicy.mockResolvedValue({ mode: 1 });
+      api.readRegistrationSettings.mockResolvedValue({
+        open: true,
+        principalTypes: ["email"],
+        passkeys: true,
+        ...settings,
+      });
+      api.login.mockResolvedValue({ sessionId: "s" });
+      api.startEmailRegistration.mockResolvedValue({
+        otpSessionId: "code-session",
+        maskedTarget: "a****@example.com",
+        codeLength: 6,
+      });
+      const w = mountPage();
+      await flushPromises();
+      const register = form(w).props("registerFn") as Register;
+      return {
+        w,
+        submit: () => register("alice@example.com", "pw", INVITED),
+        code: () => w.findComponent({ name: "SidEmailCode" }),
+      };
+    }
+
+    // The installation asks for a code of this registration: the page mails
+    // it, and the same registration goes on with the confirmed address.
+    // Bug prevented: the refusal shown to the user with no way to go on.
+    it("registers once a mailed code confirmed the address", async () => {
+      api.register.mockRejectedValueOnce(unconfirmed()).mockResolvedValue({});
+      const { submit, code } = await invited();
+      const done = submit();
+      await flushPromises();
+
+      expect(api.startEmailRegistration).toHaveBeenCalledWith(
+        "alice@example.com",
+        INVITED,
+      );
+      expect(code().props("maskedTarget")).toBe("a****@example.com");
+      expect(api.register).toHaveBeenCalledTimes(1);
+
+      code().vm.$emit("confirmed", "csrf-r");
+      await done;
+
+      expect(api.register).toHaveBeenLastCalledWith(
+        "alice@example.com",
+        "pw",
+        { ...INVITED, enrollmentCsrf: "csrf-r" },
+        undefined,
+      );
+      expect(api.login).toHaveBeenCalledTimes(1);
+      expect(code().exists()).toBe(false);
+    });
+
+    // The password is refused after the address was confirmed: the next
+    // attempt goes on with the confirmed address, without another code.
+    it("keeps the confirmed address for the next attempt", async () => {
+      api.register
+        .mockRejectedValueOnce(unconfirmed())
+        .mockRejectedValueOnce(new Error("password refused"))
+        .mockResolvedValue({});
+      const { submit, code } = await invited();
+      const first = submit();
+      await flushPromises();
+      code().vm.$emit("confirmed", "csrf-r");
+      await expect(first).rejects.toThrow("password refused");
+
+      await submit();
+
+      expect(api.startEmailRegistration).toHaveBeenCalledTimes(1);
+      expect(api.register).toHaveBeenLastCalledWith(
+        "alice@example.com",
+        "pw",
+        { ...INVITED, enrollmentCsrf: "csrf-r" },
+        undefined,
+      );
+    });
+
+    // Cancelled, nothing is registered and nobody is signed in.
+    it("registers nothing when the code is cancelled", async () => {
+      api.register.mockRejectedValueOnce(unconfirmed());
+      const { w, submit } = await invited();
+      const done = submit();
+      await flushPromises();
+      await w.find('[label="Cancel"]').trigger("click");
+
+      await expect(done).rejects.toThrow("not confirmed");
+      expect(api.register).toHaveBeenCalledTimes(1);
+      expect(api.login).not.toHaveBeenCalled();
+    });
+
+    // A page of another site cannot hold the confirmed registration: the
+    // user goes on at the installation's own page, the invitation kept.
+    it("leads to the installation's page where this one cannot confirm", async () => {
+      api.register.mockRejectedValueOnce(unconfirmed());
+      const { w, submit } = await invited({
+        passkeys: false,
+        passkeyPages: {
+          signInUrl: "https://login.example.com/account/login",
+          registrationUrl: "https://login.example.com/account/register",
+        },
+      });
+      api.startEmailRegistration.mockRejectedValue(
+        Object.assign(new Error("no"), { reason: "FEATURE_NOT_CONFIGURED" }),
+      );
+
+      await expect(submit()).rejects.toThrow("cannot be confirmed");
+      await flushPromises();
+
+      expect(
+        w.find('[data-test="own-registration-page"]').attributes("href"),
+      ).toBe("https://login.example.com/account/register?invite=ABCD1234");
+    });
+
+    // Any other refusal stays a refusal: no code is mailed for it.
+    it("mails no code for another refusal", async () => {
+      api.register.mockRejectedValueOnce(new Error("taken"));
+      const { submit } = await invited();
+      await expect(submit()).rejects.toThrow("taken");
+      expect(api.startEmailRegistration).not.toHaveBeenCalled();
+    });
   });
 });
