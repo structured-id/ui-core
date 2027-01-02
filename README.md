@@ -128,6 +128,11 @@ apps/
   ui-admin/        # /admin application
 ```
 
+## Funding
+
+[Donate to Structured World](https://sw.foundation/donate?repo=structured-id%2Fui-core)
+to support open source development.
+
 ## License
 
 AGPL-3.0-only -- see [LICENSE](LICENSE) for details.
