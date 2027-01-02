@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.16.0...ui-profile-v0.17.0) (2027-01-02)
+
+
+### Features
+
+* **profile:** ship the shared push worker ([#363](https://github.com/structured-id/ui-core/issues/363)) ([9e9fe49](https://github.com/structured-id/ui-core/commit/9e9fe4956f301da12ab6597b607d1b2ab025b621))
+
 ## [0.16.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.15.0...ui-profile-v0.16.0) (2027-01-02)
 
 
