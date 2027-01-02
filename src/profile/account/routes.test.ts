@@ -74,6 +74,11 @@ describe("the installation's path", () => {
     expect(
       accountSitePrefix("https://sid.example.com/i/0123abcd/account/sessions"),
     ).toBe("/i/0123abcd");
+    // The mount entered without its final slash is the same installation.
+    expect(
+      accountSitePrefix("https://sid.example.com/i/0123abcd/account"),
+    ).toBe("/i/0123abcd");
+    expect(accountSitePrefix("https://sid.example.com/account")).toBe("");
     expect(accountSitePrefix("https://sid.example.com/")).toBe("");
   });
 });

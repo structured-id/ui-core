@@ -37,7 +37,7 @@ import {
 } from "./useBrowserPush";
 
 const KEY = new Uint8Array([4, 1, 2]);
-const SCOPE = new URL(".", document.baseURI).href;
+const SCOPE = new URL("/account/", location.origin).href;
 
 /** What the browser holds: at most one subscription of these pages' worker. */
 let held: ReturnType<typeof subscription> | null;
@@ -70,6 +70,7 @@ const worker = {
 beforeEach(() => {
   vi.clearAllMocks();
   held = null;
+  history.replaceState(null, "", "/account/invitations");
   scope = SCOPE;
   rpc.getPushStatus.mockResolvedValue({
     response: { applicationServerKey: KEY, subscribed: false },
@@ -142,6 +143,39 @@ describe("a completed sign-in", () => {
     await dropForeignPush("account");
     expect(rpc.getBrowserSession).not.toHaveBeenCalled();
     expect(rpc.getPushStatus).not.toHaveBeenCalled();
+  });
+
+  // The shell may name no `<base href>`, so the page's own address is all
+  // there is, and it differs from the one push was turned on at. Bug
+  // prevented: a second factor's page, or the account's own address without a
+  // final slash, looked for the worker elsewhere and left the previous user's
+  // notifications on. The neighbouring installation's is never touched.
+  it.each([
+    ["/account/login/mfa", "/account/"],
+    ["/account", "/account/"],
+    ["/i/0123abcd/account/login/mfa", "/i/0123abcd/account/"],
+    ["/i/0123abcd/account", "/i/0123abcd/account/"],
+  ])("finds the subscription from %s", async (page, mount) => {
+    const at = (path: string) => new URL(path, location.origin).href;
+    const neighbour = subscription("https://push/neighbour");
+    const workers = [
+      [at(mount), worker],
+      [
+        at("/i/4567cdef/account/"),
+        { pushManager: { getSubscription: async () => neighbour } },
+      ],
+    ] as const;
+    scope = at(mount);
+    Object.assign(navigator.serviceWorker, {
+      // The browser answers the registration whose scope holds the address.
+      getRegistration: async (address: string) =>
+        workers.find(([held]) => address.startsWith(held))?.[1],
+    });
+    held = subscription("https://push/theirs");
+    history.replaceState(null, "", page);
+    await dropForeignPush("sign-in");
+    expect(held).toBeNull();
+    expect(neighbour.unsubscribe).not.toHaveBeenCalled();
   });
 
   // An outage neither fails the sign-in nor drops what may be the user's own.

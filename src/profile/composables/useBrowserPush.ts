@@ -11,15 +11,11 @@ import type { RpcTransport } from "@protobuf-ts/runtime-rpc";
 import { AccountServiceClient } from "@structured-id/proto/sid/v1/account/account.client";
 import { AuthServiceClient } from "@structured-id/proto/sid/v1/authn/auth.client";
 import { getAccountTransport, getTransport } from "../../index";
+import { accountMount } from "../account/surfaces";
 
 const WORKER = "push-worker.js";
 /** How long a sign-in waits at most for the check of a held subscription. */
 const SIGN_IN_CHECK_MS = 3000;
-
-/** Where the worker is served and which pages it belongs to. */
-function mount(): URL {
-  return new URL(".", document.baseURI);
-}
 
 function pushSupported(): boolean {
   return (
@@ -32,7 +28,7 @@ function pushSupported(): boolean {
 /** The subscription this browser holds for these pages; never asks the user. */
 async function heldSubscription(): Promise<PushSubscription | null> {
   if (!pushSupported()) return null;
-  const scope = mount().href;
+  const scope = accountMount().href;
   const worker = await navigator.serviceWorker.getRegistration(scope);
   // A worker of a wider scope is another application's.
   return worker?.scope === scope ? worker.pushManager.getSubscription() : null;
@@ -106,7 +102,7 @@ export async function dropForeignPush(
  */
 export async function turnOnPush(key: Uint8Array): Promise<boolean> {
   if ((await Notification.requestPermission()) !== "granted") return false;
-  const at = mount();
+  const at = accountMount();
   const worker = await navigator.serviceWorker.register(new URL(WORKER, at), {
     scope: at.pathname,
   });
