@@ -130,7 +130,10 @@ import {
   refusalMessage,
   registrationRequirement,
   rpcReason,
+  startBffLogin,
+  useAuthStore,
 } from "../../../index";
+import { invitationReference, keepInvitation } from "../arrivedInvitation";
 import { passkeyPageAddress } from "../passkeyPage";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
 import PasskeyPageLink from "../components/PasskeyPageLink.vue";
@@ -345,7 +348,26 @@ async function afterRegistration() {
   if (signedIn) await onLoginSuccess(signedIn);
 }
 
+/**
+ * An invitation another installation delivered is for the account its notice
+ * reached: this page's form has nothing for it. The user signs in with that
+ * account, and the sign-in names the invitation.
+ */
+async function enterWith(invitation: string) {
+  if (useAuthStore().isAuthenticated) {
+    await router.replace("/account");
+    return;
+  }
+  keepInvitation(invitation);
+  startBffLogin(undefined, router.resolve("/account").href);
+}
+
 onMounted(() => {
+  const invitation = invitationReference(route.query.invitation);
+  if (invitation) {
+    void enterWith(invitation);
+    return;
+  }
   void prewarm();
   void load();
 });

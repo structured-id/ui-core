@@ -12,6 +12,8 @@ const api = vi.hoisted(() => ({
   onLoginSuccess: vi.fn(),
   passkeysSupported: vi.fn(),
   startEmailRegistration: vi.fn(),
+  startBffLogin: vi.fn(),
+  account: { isAuthenticated: false },
 }));
 
 vi.mock("../../index", () => ({
@@ -62,6 +64,8 @@ vi.mock("../../../index", () => ({
   registrationRequirement: (e: { requirement?: string }) =>
     e.requirement ?? null,
   rpcReason: (e: { reason?: string }) => e.reason ?? null,
+  startBffLogin: api.startBffLogin,
+  useAuthStore: () => api.account,
 }));
 
 vi.mock("../config", () => ({
@@ -74,11 +78,17 @@ vi.mock("../config", () => ({
 
 const query: Record<string, string> = {};
 const push = vi.hoisted(() => vi.fn());
+const replace = vi.hoisted(() => vi.fn());
 vi.mock("vue-router", () => ({
   useRoute: () => ({ query }),
-  useRouter: () => ({ push }),
+  useRouter: () => ({
+    push,
+    replace,
+    resolve: (path: string) => ({ href: path }),
+  }),
 }));
 
+import { arrivedInvitation } from "../arrivedInvitation";
 import RegisterPage from "./RegisterPage.vue";
 
 function mountPage() {
@@ -118,6 +128,43 @@ describe("RegisterPage", () => {
       usernameMinLength: 3,
       passkeys: true,
     });
+  });
+
+  // A notice another installation delivered opens this page with the
+  // invitation's reference and no code: its holder signs in with the account
+  // the notice reached, and that sign-in names the invitation.
+  // Bug prevented: a form asking the holder for a code nobody gave them.
+  it("starts the sign-in a delivered notice is for", async () => {
+    sessionStorage.clear();
+    api.account.isAuthenticated = false;
+    query.invitation = "AaLWU5txdOi7PVQQh5m7dQ";
+    const w = mountPage();
+    await flushPromises();
+
+    expect(api.startBffLogin).toHaveBeenCalledExactlyOnceWith(
+      undefined,
+      "/account",
+    );
+    expect(
+      arrivedInvitation("https://sid.example.com/oauth2/authorize?a=1"),
+    ).toBe("AaLWU5txdOi7PVQQh5m7dQ");
+    expect(form(w).exists()).toBe(false);
+    expect(api.getEnrollmentPolicy).not.toHaveBeenCalled();
+  });
+
+  // Who is signed in has an account here already: nothing is registered, and
+  // no later sign-in names the invitation.
+  it("opens the account of a user signed in already", async () => {
+    sessionStorage.clear();
+    api.account.isAuthenticated = true;
+    query.invitation = "AaLWU5txdOi7PVQQh5m7dQ";
+    mountPage();
+    await flushPromises();
+
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/account");
+    expect(api.startBffLogin).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0);
+    api.account.isAuthenticated = false;
   });
 
   // The policy may admit visitors while the installation itself takes no
