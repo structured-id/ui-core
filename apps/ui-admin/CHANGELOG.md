@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.22.1...ui-admin-v0.23.0) (2027-01-02)
+
+
+### Features
+
+* accept and send invitations SID delivers ([#359](https://github.com/structured-id/ui-core/issues/359)) ([6d44dd1](https://github.com/structured-id/ui-core/commit/6d44dd145fb20dd1563a6d9981347a3192f48f37))
+
 ## [0.22.1](https://github.com/structured-id/ui-core/compare/ui-admin-v0.22.0...ui-admin-v0.22.1) (2027-01-01)
 
 
