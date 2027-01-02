@@ -117,6 +117,11 @@
             </q-card>
           </div>
 
+          <!-- Domains served -->
+          <div class="col-12 col-md-6">
+            <ServedDomainsCard />
+          </div>
+
           <!-- Session domain -->
           <div class="col-12 col-md-6">
             <q-card flat bordered>
@@ -1162,6 +1167,7 @@ import { useQuasar } from "quasar";
 import { useRouter } from "vue-router";
 import { useSettingsStore } from "#admin/stores/settings";
 import SiteSummary from "#admin/components/SiteSummary.vue";
+import ServedDomainsCard from "#admin/components/ServedDomainsCard.vue";
 import SiteAdmissionCard from "#admin/components/SiteAdmissionCard.vue";
 import AdmissionComparison from "#admin/components/AdmissionComparison.vue";
 import IncomingFederationSettings, {
@@ -1261,15 +1267,16 @@ const realmForm = ref<{
 const addressForm = ref({ publicUrl: "", consoleUrl: "" });
 
 watch(
-  () => store.addresses,
-  (a) => {
-    if (a) {
-      addressForm.value = {
-        // An override is shown as set; the installation's own URL as empty.
-        publicUrl: a.publicUrlOverridden ? a.publicUrl : "",
-        consoleUrl: a.consoleUrl,
-      };
-    }
+  // An override is shown as set; the installation's own URL as empty. By
+  // value: domains saved beside them answer the same addresses and leave an
+  // unsaved edit here alone.
+  [
+    () =>
+      store.addresses?.publicUrlOverridden ? store.addresses.publicUrl : "",
+    () => store.addresses?.consoleUrl ?? "",
+  ],
+  ([publicUrl, consoleUrl]) => {
+    addressForm.value = { publicUrl, consoleUrl };
   },
   // Addresses the store already holds fill the form at once: the form must
   // never stand empty, ready to save, over values that are set.

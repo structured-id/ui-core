@@ -9,6 +9,7 @@ import { SecurityServiceClient } from "@structured-id/proto/sid/v1/admin/securit
 import type {
   RealmSettings,
   InstallationAddresses,
+  ServedDomains,
   LoginSettings,
   SessionConfig,
   SessionCookieDomain,
@@ -135,11 +136,13 @@ export const useSettingsStore = defineStore("settings", () => {
 
   /**
    * Change the addresses `update` names; an empty string restores a default
-   * (no public URL override, the console at /admin/).
+   * (no public URL override, the console at /admin/). Served domains replace
+   * the stored ones whole.
    */
   async function updateAddresses(update: {
     publicUrl?: string;
     consoleUrl?: string;
+    servedDomains?: ServedDomains;
   }) {
     loading.value = true;
     error.value = null;

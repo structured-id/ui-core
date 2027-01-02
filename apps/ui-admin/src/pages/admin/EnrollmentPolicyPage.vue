@@ -507,6 +507,8 @@
 
           <invite-target-select v-model="invitedTo" class="q-mb-md" />
 
+          <invite-delivery-fields v-model="delivery" class="q-mb-md" />
+
           <q-expansion-item
             dense
             label="Metadata (optional)"
@@ -574,6 +576,7 @@
             unelevated
             color="primary"
             label="Create"
+            :disable="!isComplete(delivery)"
             :loading="store.loading"
             @click="doCreateInvite"
           />
@@ -651,10 +654,17 @@ import {
   inviteStatusColor,
   sourceTypeLabel,
   sourceTypeColor,
+  isComplete,
+  undelivered,
 } from "#admin/stores/enrollment";
-import type { Invite, InviteConfig } from "#admin/stores/enrollment";
+import type {
+  Invite,
+  InviteConfig,
+  InviteDelivery,
+} from "#admin/stores/enrollment";
 import { Timestamp } from "@structured-id/proto/google/protobuf/timestamp";
 import type { InviteTarget } from "#admin/stores/applications";
+import InviteDeliveryFields from "#admin/components/InviteDeliveryFields.vue";
 import InviteTargetSelect from "#admin/components/InviteTargetSelect.vue";
 import { InviteId, required } from "@structured-id/ids";
 import { shown } from "#admin/ids";
@@ -782,6 +792,8 @@ const metaValue = ref("");
  * own registration page. Chosen anew each time a dialog opens.
  */
 const invitedTo = ref<InviteTarget["id"] | null>(null);
+/** Whom a single invite is delivered to; chosen anew for each one. */
+const delivery = ref<InviteDelivery>(undelivered());
 
 /** Says why no invite was created; the dialog stays open. */
 function refused() {
@@ -800,19 +812,29 @@ function addMetadata() {
 }
 
 async function doCreateInvite() {
+  if (!isComplete(delivery.value)) return;
+  const sent = delivery.value.to !== "nobody";
   const invite = await store.createInvite(
     {
       maxUses: newInviteMaxUses.value,
       expiresAt: newInviteExpiry.value ? new Date(newInviteExpiry.value) : null,
     },
     { ...newInviteMetadata.value },
+    delivery.value,
     invitedTo.value ?? undefined,
   );
   if (!invite) {
     refused();
   } else {
     showCreateInviteDialog.value = false;
-    $q.notify({ type: "positive", message: `Invite created: ${invite.code}` });
+    // Accepted for delivery is all the installation says: whether the
+    // address or the name belongs to anyone is not told.
+    $q.notify({
+      type: "positive",
+      message: sent
+        ? "Invite created and accepted for delivery"
+        : `Invite created: ${invite.code}`,
+    });
     newInviteMaxUses.value = 1;
     newInviteExpiry.value = null;
     newInviteMetadata.value = {};
@@ -845,6 +867,7 @@ const bulkExpiry = ref<string | null>(null);
 
 watch([showCreateInviteDialog, showBulkDialog], () => {
   invitedTo.value = null;
+  delivery.value = undelivered();
 });
 
 async function doBulkCreate() {
