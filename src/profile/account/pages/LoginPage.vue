@@ -128,6 +128,7 @@ import {
   useSignInContext,
   useSignInOffer,
 } from "../../index";
+import { arrivedInvitation } from "../arrivedInvitation";
 import { passkeyPageAddress } from "../passkeyPage";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
 import PasskeyPageLink from "../components/PasskeyPageLink.vue";
@@ -220,6 +221,7 @@ const {
   signInThrough,
 } = useSignInConnections(() => route.query.rd, issuerOrigin, {
   withoutPasskeyOffer: (leave) => withoutPasskeyOffer(leave),
+  invitation: () => arrivedInvitation(route.query.rd),
 });
 const connections = computed(() =>
   request.value === "confirmed" && !context.value?.federation
@@ -286,6 +288,8 @@ watch(passkeyServed, offerPasskeyIfServed, { flush: "post" });
 
 // The password client loads while the user types.
 onMounted(() => {
+  // An invitation opened before belongs to this sign-in, or to none.
+  arrivedInvitation(route.query.rd);
   void prewarm();
   void loadContext();
   void load();

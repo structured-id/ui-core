@@ -21,7 +21,9 @@ import {
   type FieldOpening,
   type FlowState,
   type HeldPresentation,
+  type InvitationLink,
 } from "@structured-id/proto/sid/v1/authn/auth_flow";
+import type { InviteDisplay } from "@structured-id/proto/sid/v1/common/types";
 import {
   ClaimRequestLevel,
   ClaimType,
@@ -41,6 +43,7 @@ export type {
   FieldOpening,
   FlowState,
   HeldPresentation,
+  InvitationLink,
 };
 
 /**
@@ -241,6 +244,46 @@ export function consentSharingLabel(sharing: ClaimSharing): string {
   }
 }
 
+/** What the scopes of the installation's own APIs allow, as the user reads it. */
+const SCOPE_LABELS: Record<string, string> = {
+  "enrollment.acceptance.read": "See which invitation you accepted",
+};
+
+/** How scope `name` is shown to the user; an unknown scope keeps its name. */
+export function consentScopeLabel(name: string): string {
+  return SCOPE_LABELS[name] ?? name;
+}
+
+/**
+ * What `invitation` invites to, as one line: the inviting application's own
+ * words where it gave them, otherwise the application or the site by name.
+ */
+export function invitationText(invitation: {
+  siteName: string;
+  applicationName: string;
+  display?: InviteDisplay;
+}): string {
+  const { display, applicationName, siteName } = invitation;
+  if (display) {
+    return `${display.inviterName} invited you to ${display.destinationName}`;
+  }
+  const to = applicationName || siteName;
+  return to ? `You are invited to ${to}` : "You are invited";
+}
+
+/** The name or address the invitation of a review was sent to. */
+export function invitedAs(invitation: InvitationLink): string {
+  const { destination } = invitation;
+  switch (destination.oneofKind) {
+    case "email":
+      return destination.email;
+    case "username":
+      return destination.username;
+    default:
+      return "";
+  }
+}
+
 /** The wire operation id of `reference`, the page's `operation` query value. */
 function operationId(reference: string) {
   return AuthorizationOperationId.parse(reference).toWire();
@@ -262,7 +305,8 @@ export async function getConsent(reference: string): Promise<ConsentDetails> {
  * Record `decision` on the revision `review` showed, with one choice per
  * reviewed claim for an approval, the openings of the values it presents and
  * the places of the confirmations it presents without value, both checked by
- * the caller. A repeated identical decision answers the committed state.
+ * the caller. `linkInvitation` accepts the invitation the review showed as
+ * this account. A repeated identical decision answers the committed state.
  */
 export async function submitConsent(
   review: ConsentDetails,
@@ -270,6 +314,7 @@ export async function submitConsent(
   choices: ClaimChoice[],
   presented: FieldOpening[] = [],
   attested: FieldInclusion[] = [],
+  linkInvitation = false,
 ): Promise<FlowState> {
   const approve = decision === ConsentDecision.APPROVE;
   const { response } = await client().submitConsent({
@@ -280,6 +325,7 @@ export async function submitConsent(
     choices: approve ? choices : [],
     presented: approve ? presented : [],
     attested: approve ? attested : [],
+    linkInvitation: approve && linkInvitation,
   });
   return response;
 }
@@ -298,6 +344,7 @@ export async function presentHeld(review: ConsentDetails): Promise<FlowState> {
     choices: [],
     presented: review.presentation?.shared ?? [],
     attested: review.presentation?.attested ?? [],
+    linkInvitation: false,
   });
   return response;
 }

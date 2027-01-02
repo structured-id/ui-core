@@ -23,6 +23,7 @@ import type { PendingSignIn } from "../pendingSignIn";
 import { signInEntryOf } from "../signInEntry";
 import { refusesTheContinuation } from "./continuationRefusal";
 import { readSignInContext } from "./useAuthApi";
+import { dropForeignPush } from "./useBrowserPush";
 
 export interface LoginSuccessResult {
   sessionId?: SessionId;
@@ -188,6 +189,8 @@ export function useLoginSuccess(
       });
       return;
     }
+    // The browser may still notify the user who signed in here before.
+    await dropForeignPush("sign-in");
     if (!(await returnToRequest())) {
       await router.push({
         path: options.returnPath ?? SIGN_IN_RETURN_PATH,

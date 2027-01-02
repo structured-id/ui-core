@@ -15,12 +15,19 @@ const ACCOUNT = "/account";
  * The installation's path on the page's origin, as the UI host serving the
  * pages names their mount in the shell's `<base href>`: empty for an
  * installation at the origin's root (`/account/`), its issuer path for one
- * reached through it on a shared host (`/i/<handle>/account/`).
+ * reached through it on a shared host (`/i/<handle>/account/`). A shell
+ * without one leaves the page's own address, which is any page under the
+ * mount, or the mount itself without its final slash.
  */
 export function accountSitePrefix(baseUri: string = document.baseURI): string {
   const path = new URL(baseUri).pathname;
-  const at = path.lastIndexOf(`${ACCOUNT}/`);
+  const at = `${path}/`.lastIndexOf(`${ACCOUNT}/`);
   return at > 0 ? path.slice(0, at) : "";
+}
+
+/** The account pages' mount on the page's origin, the same from every page. */
+export function accountMount(): URL {
+  return new URL(`${accountSitePrefix()}${ACCOUNT}/`, window.location.origin);
 }
 
 /**

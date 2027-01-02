@@ -66,29 +66,74 @@
         label="Create an account with a passkey instead"
         :href="passkeyPage"
       />
+      <q-banner v-if="ownPage" class="bg-grey-3 q-mt-sm" rounded>
+        This invitation is confirmed on the sign-in service's own page.
+        <template #action>
+          <q-btn
+            flat
+            no-caps
+            label="Continue there"
+            :href="ownPage"
+            data-test="own-registration-page"
+          />
+        </template>
+      </q-banner>
     </template>
+
+    <q-dialog :model-value="!!confirming" persistent>
+      <q-card v-if="confirming" style="width: 400px; max-width: 90vw">
+        <q-card-section>
+          <div class="text-h6">Confirm your email</div>
+          <div class="text-body2 text-grey q-mt-xs">
+            Your invitation was sent to this address. Enter the code from our
+            new message to continue.
+          </div>
+        </q-card-section>
+        <q-card-section>
+          <sid-email-code
+            :session="confirming.session"
+            :masked-target="confirming.maskedTarget"
+            :code-length="confirming.codeLength"
+            @confirmed="confirming.confirmed"
+          />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Cancel" @click="confirming.cancelled()" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </ceremony-frame>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, shallowRef } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import type { OtpSessionId } from "@structured-id/ids";
 import {
   AdministratorClaim,
   EnrollmentMode,
+  SidEmailCode,
   SidPasskeyRegistration,
   SidRegistrationForm,
   getEnrollmentPolicy,
   getInstanceStatus,
   passkeysSupported,
   readRegistrationSettings,
+  startEmailRegistration,
   useLoginSuccess,
   type LoginSuccessResult,
   type PasswordOperationProgress,
   type RegistrationExtras,
   type RegistrationSettings,
 } from "../../index";
-import { refusalMessage } from "../../../index";
+import {
+  refusalMessage,
+  registrationRequirement,
+  rpcReason,
+  startBffLogin,
+  useAuthStore,
+} from "../../../index";
+import { invitationReference, keepInvitation } from "../arrivedInvitation";
 import { passkeyPageAddress } from "../passkeyPage";
 import CeremonyFrame from "../components/CeremonyFrame.vue";
 import PasskeyPageLink from "../components/PasskeyPageLink.vue";
@@ -206,10 +251,68 @@ async function load() {
   }
 }
 
+/** The code asked for while a registration waits for its confirmed address. */
+const confirming = shallowRef<{
+  session: OtpSessionId;
+  maskedTarget: string;
+  codeLength: number;
+  confirmed: (csrf: string) => void;
+  cancelled: () => void;
+} | null>(null);
+/**
+ * The address confirmed on this page, whose registration is not finished: a
+ * form submitted again goes on with it.
+ */
+let confirmed: { identifier: string; csrf: string } | null = null;
+/**
+ * The installation's own registration page with this page's invitation, once
+ * an address could not be confirmed here: the browser drops the
+ * registration's cookie on a page of another site.
+ */
+const ownPage = ref<string | null>(null);
+
+/** Mail a code to `identifier` and wait for the user to enter it. */
+async function confirmAddress(
+  identifier: string,
+  inviteCode: string | undefined,
+): Promise<string> {
+  let started;
+  try {
+    started = await startEmailRegistration(identifier, { inviteCode });
+  } catch (e) {
+    const pages = passkeys.value.passkeyPages;
+    if (pages && rpcReason(e) === "FEATURE_NOT_CONFIGURED") {
+      ownPage.value = passkeyPageAddress(pages.registrationUrl, {
+        ...route.query,
+        invite: inviteCode ?? null,
+      });
+      throw new Error("This address cannot be confirmed on this page", {
+        cause: e,
+      });
+    }
+    throw e;
+  }
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      confirming.value = {
+        session: started.otpSessionId,
+        maskedTarget: started.maskedTarget,
+        codeLength: started.codeLength || 6,
+        confirmed: resolve,
+        cancelled: () => reject(new Error("The address was not confirmed")),
+      };
+    });
+  } finally {
+    confirming.value = null;
+  }
+}
+
 /**
  * Create the account, then sign in with the same password: the new account
  * has no session until it signs in, and a sign-in owing a second factor
- * continues on the factor page.
+ * continues on the factor page. An invitation mailed to the address admits
+ * it only once a code of this registration confirmed it: whoever holds the
+ * invitation may have been forwarded it.
  */
 async function registerAndSignIn(
   identifier: string,
@@ -217,7 +320,27 @@ async function registerAndSignIn(
   extras: RegistrationExtras,
   onProgress?: (p: PasswordOperationProgress) => void,
 ) {
-  await register(identifier, password, extras, onProgress);
+  ownPage.value = null;
+  const held = confirmed?.identifier === identifier ? confirmed.csrf : null;
+  try {
+    await register(
+      identifier,
+      password,
+      held === null ? extras : { ...extras, enrollmentCsrf: held },
+      onProgress,
+    );
+  } catch (e) {
+    if (registrationRequirement(e) !== "verified_email") throw e;
+    const csrf = await confirmAddress(identifier, extras.inviteCode);
+    confirmed = { identifier, csrf };
+    await register(
+      identifier,
+      password,
+      { ...extras, enrollmentCsrf: csrf },
+      onProgress,
+    );
+  }
+  confirmed = null;
   signedIn = await login(identifier, password);
 }
 
@@ -225,7 +348,26 @@ async function afterRegistration() {
   if (signedIn) await onLoginSuccess(signedIn);
 }
 
+/**
+ * An invitation another installation delivered is for the account its notice
+ * reached: this page's form has nothing for it. The user signs in with that
+ * account, and the sign-in names the invitation.
+ */
+async function enterWith(invitation: string) {
+  if (useAuthStore().isAuthenticated) {
+    await router.replace("/account");
+    return;
+  }
+  keepInvitation(invitation);
+  startBffLogin(undefined, router.resolve("/account").href);
+}
+
 onMounted(() => {
+  const invitation = invitationReference(route.query.invitation);
+  if (invitation) {
+    void enterWith(invitation);
+    return;
+  }
   void prewarm();
   void load();
 });

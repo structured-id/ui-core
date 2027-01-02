@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   listProjects: vi.fn(),
   listApplications: vi.fn(),
   copyToClipboard: vi.fn().mockResolvedValue(undefined),
+  notify: vi.fn(),
 }));
 
 vi.mock("@structured-id/proto/sid/v1/projects/projects.client", () => ({
@@ -39,7 +40,7 @@ vi.mock("@structured-id/proto/sid/v1/admin/enrollment.client", () => ({
 }));
 
 vi.mock("quasar", () => ({
-  useQuasar: () => ({ notify: vi.fn(), dialog: vi.fn() }),
+  useQuasar: () => ({ notify: mocks.notify, dialog: vi.fn() }),
   copyToClipboard: mocks.copyToClipboard,
 }));
 
@@ -198,6 +199,77 @@ describe("EnrollmentPolicyPage", () => {
 
     await page.find('[data-test="copy-link"]').trigger("click");
     expect(mocks.copyToClipboard).toHaveBeenCalledWith(link);
+  });
+
+  /** The field `testId` names given `value`, as the administrator types it. */
+  async function enter(page: Page, testId: string, value: string) {
+    (page.findComponent(`[data-test="${testId}"]`) as VueWrapper).vm.$emit(
+      "update:modelValue",
+      value,
+    );
+    await flushPromises();
+  }
+
+  // The administrator says in which scope a name is looked up, and the
+  // request names that one and no other. Bug prevented: a name of this site
+  // sent to the federation, or the reverse.
+  it.each([
+    ["email", "guest@sid.example.com"],
+    ["localUsername", "alice"],
+    ["federatedUsername", "alice#acme.sid.example.com"],
+  ])("delivers an invite by %s, with its labels", async (kind, address) => {
+    mocks.getEnrollmentPolicy.mockResolvedValue({
+      response: stored(EnrollmentMode.OPEN),
+    });
+    mocks.createInvite.mockResolvedValue({
+      response: Invite.create({ code: "ABCD1234" }),
+    });
+    const page = await mountPage();
+    await enter(page, "invite-destination", kind);
+    await enter(page, "invite-address", ` ${address} `);
+    await enter(page, "invite-inviter-name", "Olena");
+    await enter(page, "invite-destination-name", "Harvest dinner");
+    await press(page, "Create");
+
+    const sent = mocks.createInvite.mock.calls[0][0];
+    expect(sent.destination).toEqual({
+      to: { oneofKind: kind, [kind]: address },
+    });
+    expect(sent.display).toEqual({
+      inviterName: "Olena",
+      destinationName: "Harvest dinner",
+    });
+    // Whether anyone holds the address is never claimed.
+    expect(mocks.notify).toHaveBeenLastCalledWith({
+      type: "positive",
+      message: "Invite created and accepted for delivery",
+    });
+  });
+
+  // Without an address there is nobody to deliver to, and one label alone is
+  // refused by the installation: neither is sent. An address typed for one
+  // kind is not kept for another.
+  it("does not send an incomplete delivery", async () => {
+    mocks.getEnrollmentPolicy.mockResolvedValue({
+      response: stored(EnrollmentMode.OPEN),
+    });
+    mocks.createInvite.mockResolvedValue({ response: Invite.create({}) });
+    const page = await mountPage();
+    await enter(page, "invite-destination", "email");
+    await press(page, "Create");
+    await enter(page, "invite-address", "guest@sid.example.com");
+    await enter(page, "invite-destination", "localUsername");
+    await press(page, "Create");
+    await enter(page, "invite-destination", "nobody");
+    await enter(page, "invite-inviter-name", "Olena");
+    await press(page, "Create");
+    expect(mocks.createInvite).not.toHaveBeenCalled();
+
+    await enter(page, "invite-inviter-name", "");
+    await press(page, "Create");
+    const sent = mocks.createInvite.mock.calls[0][0];
+    expect(sent.destination).toBeUndefined();
+    expect(sent.display).toBeUndefined();
   });
 
   // Bug prevented: a list that could not be read looking like "no

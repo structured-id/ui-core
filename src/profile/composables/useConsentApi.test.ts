@@ -13,10 +13,13 @@ import {
   consentSharingLabel,
   getConsent,
   getFlowState,
+  invitationText,
+  invitedAs,
   presentedInclusions,
   submitConsent,
   type ConsentClaim,
   type ConsentDetails,
+  type InvitationLink,
 } from "./useConsentApi";
 
 const mockGetConsent = vi.fn();
@@ -106,6 +109,7 @@ describe("useConsentApi", () => {
       choices,
       presented: [],
       attested: [],
+      linkInvitation: false,
     });
     expect(state.step).toBe(AuthorizationStep.APPROVED);
 
@@ -131,6 +135,7 @@ describe("useConsentApi", () => {
       choices,
       [opening],
       [place],
+      true,
     );
     expect(mockSubmitConsent).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -138,8 +143,34 @@ describe("useConsentApi", () => {
         choices: [],
         presented: [],
         attested: [],
+        linkInvitation: false,
       }),
     );
+  });
+
+  // The invitation is named in the inviting application's words, or by the
+  // application or site alone; the address or name it went to is shown as
+  // the issuer resolved it, and nothing is made up for an unknown one.
+  it("names an invitation and whom it was sent to", () => {
+    const sent = { siteName: "Recipes", applicationName: "Kitchen" };
+    const display = { inviterName: "Bob", destinationName: "Sunday dinner" };
+    expect(invitationText({ ...sent, display })).toBe(
+      "Bob invited you to Sunday dinner",
+    );
+    expect(invitationText(sent)).toBe("You are invited to Kitchen");
+    expect(invitationText({ ...sent, applicationName: "" })).toBe(
+      "You are invited to Recipes",
+    );
+    expect(invitationText({ siteName: "", applicationName: "" })).toBe(
+      "You are invited",
+    );
+    const to = (destination: InvitationLink["destination"]) =>
+      invitedAs({ ...sent, destination });
+    expect(to({ oneofKind: "email", email: "a@sid.example.com" })).toBe(
+      "a@sid.example.com",
+    );
+    expect(to({ oneofKind: "username", username: "alice" })).toBe("alice");
+    expect(to({ oneofKind: undefined })).toBe("");
   });
 
   // A confirmation presented without its value is offered, never a missing

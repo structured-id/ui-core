@@ -64,13 +64,21 @@ export function continuedIssuer(
 
 /**
  * Where the browser goes to sign in through the connection `handle` of
- * `issuer`: that issuer's entry start, naming the connection and the
- * continuation the entry returns to.
+ * `issuer`: that issuer's entry start, naming the connection, the
+ * continuation the entry returns to and the reference of the invitation the
+ * user arrived with, if any.
  */
-export function entryStartUrl(issuer: ContinuedIssuer, handle: string): string {
+export function entryStartUrl(
+  issuer: ContinuedIssuer,
+  handle: string,
+  invitation: string | null = null,
+): string {
   const start = new URL(`${issuer.url}${ENTRY_START_PATH}`);
   start.searchParams.set("connection", handle);
   start.searchParams.set("rd", issuer.continuation);
+  // The route reads the request's fields by their paths: the bytes of its
+  // `invitation`.
+  if (invitation) start.searchParams.set("invitation.value", invitation);
   return start.toString();
 }
 
@@ -101,6 +109,8 @@ export interface SignInConnectionsOptions {
    * leaves with no passkey offer waiting beside it.
    */
   withoutPasskeyOffer?: WithoutPasskeyOffer;
+  /** The reference of the invitation the user arrived with, if any. */
+  invitation?: () => string | null;
 }
 
 /**
@@ -148,7 +158,8 @@ export function useSignInConnections(
     leaving.value = handle;
     const leaveTo =
       options.leaveTo ?? ((url: string) => window.location.assign(url));
-    const leave = async () => leaveTo(entryStartUrl(issuer, handle));
+    const leave = async () =>
+      leaveTo(entryStartUrl(issuer, handle, options.invitation?.()));
     await (options.withoutPasskeyOffer?.(leave) ?? leave());
   }
 

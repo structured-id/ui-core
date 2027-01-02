@@ -466,7 +466,9 @@ describe("SettingsPage", () => {
     const wrapper = mountPage(createPinia(), { section: "login" });
     await flushPromises();
     expect(wrapper.find('[data-test="site-admission"]').exists()).toBe(true);
-    expect(federationMocks.getFederationSite).toHaveBeenCalledOnce();
+    // The stubs show every section at once: the admission reads the site, and
+    // so do the domains in General.
+    expect(federationMocks.getFederationSite).toHaveBeenCalledTimes(2);
   });
 
   // The route names the section to open; a name the page does not have

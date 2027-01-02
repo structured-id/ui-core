@@ -105,6 +105,7 @@ export {
   commandOutcomeUnknown,
   rpcRefusal,
   rpcReason,
+  registrationRequirement,
   refusalMessage,
   MFA_CONTINUATION_TEXTS,
   REFUSAL_TEXTS,

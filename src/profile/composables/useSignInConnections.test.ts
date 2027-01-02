@@ -145,6 +145,26 @@ describe("useSignInConnections", () => {
     expect(page.leaving.value).toBe(SECOND.handle);
   });
 
+  // What is tested: the entry names the invitation the user arrived with, by
+  // the field of the request its route takes.
+  // Bug prevented: a new account refused under an invite-only policy because
+  // the issuer never confirmed the invitation it had delivered.
+  it("names the invitation the user arrived with", async () => {
+    const leaveTo = vi.fn();
+    const page = useSignInConnections(() => SCOPED, ORIGIN, {
+      api: api([FIRST]),
+      leaveTo,
+      invitation: () => "AaLWU5txdOi7PVQQh5m7dQ",
+    });
+    await page.load();
+    await page.signInThrough(FIRST.handle);
+    const start = new URL(leaveTo.mock.calls[0]![0]);
+    expect(start.searchParams.get("invitation.value")).toBe(
+      "AaLWU5txdOi7PVQQh5m7dQ",
+    );
+    expect(start.searchParams.get("rd")).toBe(SCOPED);
+  });
+
   // What is tested: the waiting passkey offer ends before the browser leaves,
   // and a page restored on Back (HTML Standard, pageshow's `persisted`)
   // offers its connections again.

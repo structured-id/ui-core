@@ -20,6 +20,7 @@ const page = vi.hoisted(() => ({
         withoutPasskeyOffer: (
           signIn: () => Promise<unknown>,
         ) => Promise<unknown>;
+        invitation: () => string | null;
       },
   rd: [] as unknown[],
   origin: [] as string[],
@@ -184,6 +185,7 @@ vi.mock("vue-router", () => ({
 
 import { StepUpMethod } from "@structured-id/proto/sid/v1/authn/auth";
 
+import { keepInvitation } from "../arrivedInvitation";
 import LoginPage from "./LoginPage.vue";
 
 const stubs = {
@@ -245,6 +247,17 @@ describe("the request the sign-in page completes", () => {
     expect(w.findComponent({ name: "SidLoginForm" }).props("subtitle")).toBe(
       "to continue to Notes",
     );
+  });
+
+  // What is tested: the page gives its connections the invitation the user
+  // arrived with.
+  // Bug prevented: an invitation opened from a notice lost on the way to the
+  // issuer that delivered it.
+  it("enters with the invitation the user arrived with", async () => {
+    sessionStorage.clear();
+    keepInvitation("AaLWU5txdOi7PVQQh5m7dQ");
+    await shown();
+    expect(page.connectionOptions!.invitation()).toBe("AaLWU5txdOi7PVQQh5m7dQ");
   });
 
   // What is tested: a request the issuer refused gets no form and no

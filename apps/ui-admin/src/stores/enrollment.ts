@@ -8,6 +8,7 @@ import {
   RegistrationSourceType,
   type Invite,
   type InviteConfig,
+  type InviteDestination,
   type RegistrationStats,
 } from "@structured-id/proto/sid/v1/admin/enrollment";
 import { Timestamp } from "@structured-id/proto/google/protobuf/timestamp";
@@ -38,6 +39,59 @@ export interface InviteLimits {
   maxUses: number;
   /** When it expires; none follows the policy's default expiry. */
   expiresAt: Date | null;
+}
+
+/** Whom the installation delivers a new invite to, and what they are shown. */
+export interface InviteDelivery {
+  /** Where `address` is looked up; `nobody` leaves sharing to the inviter. */
+  to: "nobody" | "email" | "localUsername" | "federatedUsername";
+  address: string;
+  /** Who invites, and to what: both are given or neither. */
+  inviterName: string;
+  destinationName: string;
+}
+
+/** An invite the inviter shares, with nothing of its own to show. */
+export function undelivered(): InviteDelivery {
+  return { to: "nobody", address: "", inviterName: "", destinationName: "" };
+}
+
+/** Whether `delivery` can be sent: an address where one is needed, both labels or none. */
+export function isComplete(delivery: InviteDelivery): boolean {
+  return (
+    (delivery.to === "nobody" || delivery.address.trim() !== "") &&
+    (delivery.inviterName.trim() === "") ===
+      (delivery.destinationName.trim() === "")
+  );
+}
+
+/** The `to` of the request's destination; none when nobody is delivered to. */
+function destinationOf({
+  to,
+  address,
+}: InviteDelivery): InviteDestination["to"] | undefined {
+  const value = address.trim();
+  switch (to) {
+    case "nobody":
+      return undefined;
+    case "email":
+      return { oneofKind: to, email: value };
+    case "localUsername":
+      return { oneofKind: to, localUsername: value };
+    case "federatedUsername":
+      return { oneofKind: to, federatedUsername: value };
+  }
+}
+
+/** The request fields for `delivery`. */
+function deliveryFields(delivery: InviteDelivery) {
+  const to = destinationOf(delivery);
+  const inviterName = delivery.inviterName.trim();
+  const destinationName = delivery.destinationName.trim();
+  return {
+    destination: to && { to },
+    display: inviterName ? { inviterName, destinationName } : undefined,
+  };
 }
 
 /**
@@ -248,10 +302,14 @@ export const useEnrollmentStore = defineStore("enrollment", () => {
     }
   }
 
-  /** An invite; its link opens the page of `applicationId` when given. */
+  /**
+   * An invite, delivered as `delivery` says; its link opens the page of
+   * `applicationId` when given.
+   */
   async function createInvite(
     limits: InviteLimits,
     metadata: Record<string, string>,
+    delivery: InviteDelivery = undelivered(),
     applicationId?: Invite["applicationId"],
   ): Promise<Invite | null> {
     loading.value = true;
@@ -259,6 +317,7 @@ export const useEnrollmentStore = defineStore("enrollment", () => {
     try {
       const { response } = await getClient().createInvite({
         ...limitFields(limits),
+        ...deliveryFields(delivery),
         metadata,
         applicationId,
       });

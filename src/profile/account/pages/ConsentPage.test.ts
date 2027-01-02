@@ -42,6 +42,9 @@ vi.mock("../../index", async () => {
     consentVerificationLabel: consent.consentVerificationLabel,
     consentClaimLabel: consent.consentClaimLabel,
     consentConfirmationLabel: consent.consentConfirmationLabel,
+    consentScopeLabel: consent.consentScopeLabel,
+    invitationText: consent.invitationText,
+    invitedAs: consent.invitedAs,
     consentSharingLabel: consent.consentSharingLabel,
     consentValueLabel: consent.consentValueLabel,
     useConsentReview: review.useConsentReview,
@@ -251,10 +254,58 @@ describe("ConsentPage", () => {
       ],
       [],
       [],
+      false,
     );
     expect(assign).toHaveBeenCalledWith(
       "https://sid.example.com/oauth2/authorize?op=x",
     );
+  });
+
+  // The page shows who invited the user, where the invitation went, and asks
+  // for an answer of its own, with neither one chosen; the access to read the
+  // accepted invitation is named in words. Without an invitation nothing is
+  // asked.
+  it("asks about the invitation apart from the sign-in", async () => {
+    api.getConsent.mockResolvedValue({
+      ...REVIEW,
+      claims: [EMAIL],
+      scopes: ["openid", "enrollment.acceptance.read"],
+      invitation: {
+        siteName: "Recipes",
+        applicationName: "Kitchen",
+        display: { inviterName: "Bob", destinationName: "Sunday dinner" },
+        destination: { oneofKind: "email", email: "alice@sid.example.com" },
+      },
+    });
+    api.submitConsent.mockResolvedValue({
+      step: AuthorizationStep.APPROVED,
+      continuationUri: "https://sid.example.com/oauth2/authorize?op=x",
+    });
+    const w = mountPage();
+    await flushPromises();
+
+    const asked = w.find("[data-test='consent-invitation']");
+    expect(asked.text()).toContain("Bob invited you to Sunday dinner");
+    expect(asked.text()).toContain("Sent to alice@sid.example.com");
+    expect(w.text()).toContain("See which invitation you accepted");
+    const answers = asked.findAll(".option");
+    expect(answers.map((o) => o.attributes("data-chosen"))).toEqual([
+      "false",
+      "false",
+    ]);
+    expect(action(w, "Allow").attributes("disabled")).toBeDefined();
+
+    await answers[0].trigger("click");
+    await action(w, "Allow").trigger("click");
+    await flushPromises();
+    expect(api.submitConsent.mock.calls[0][5]).toBe(true);
+  });
+
+  it("asks about no invitation when the review has none", async () => {
+    api.getConsent.mockResolvedValue(REVIEW);
+    const w = mountPage();
+    await flushPromises();
+    expect(w.find("[data-test='consent-invitation']").exists()).toBe(false);
   });
 
   // The page says what each sharing means and lets the user choose between
@@ -511,6 +562,7 @@ describe("ConsentPage", () => {
       [],
       [],
       [],
+      false,
     );
   });
 
@@ -786,6 +838,7 @@ describe("ConsentPage", () => {
       ],
       [],
       [],
+      false,
     );
   });
 
@@ -819,6 +872,7 @@ describe("ConsentPage", () => {
       [{ name: "email", sharing: SHARING.SUBSCRIBED }],
       [],
       [],
+      false,
     );
   });
 
