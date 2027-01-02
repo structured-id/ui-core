@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.15.0...ui-profile-v0.16.0) (2027-01-02)
+
+
+### Features
+
+* accept and send invitations SID delivers ([#359](https://github.com/structured-id/ui-core/issues/359)) ([6d44dd1](https://github.com/structured-id/ui-core/commit/6d44dd145fb20dd1563a6d9981347a3192f48f37))
+
 ## [0.15.0](https://github.com/structured-id/ui-core/compare/ui-profile-v0.14.1...ui-profile-v0.15.0) (2027-01-01)
 
 
