@@ -200,7 +200,7 @@
               label="Save Policy"
               icon="sym_o_save"
               unelevated
-              :loading="store.loading"
+              :loading="saving"
               :disable="!policyRead"
               @click="savePolicy"
             />
@@ -722,20 +722,31 @@ async function readPolicy() {
   policyRead.value = true;
 }
 
+// The write alone: the store's flag also follows the page's other reads, which
+// neither hold the form back nor free it during a write.
+const saving = ref(false);
+
 async function savePolicy() {
-  if (!policyRead.value) return;
-  await store.updatePolicy({
-    mode: editMode.value,
-    // The invite defaults belong to the policy in every mode: the
-    // installation keeps them across modes and refuses an update without.
-    invite: { ...editInviteConfig.value },
-    allowedDomains:
-      editMode.value === EnrollmentMode.DOMAIN_RESTRICTED
-        ? [...editDomains.value]
-        : [],
-    trackSource: editTrackSource.value,
-  });
-  $q.notify({ type: "positive", message: "Enrollment policy saved" });
+  if (!policyRead.value || saving.value) return;
+  saving.value = true;
+  try {
+    await store.updatePolicy({
+      mode: editMode.value,
+      // The invite defaults belong to the policy in every mode: the
+      // installation keeps them across modes and refuses an update without.
+      invite: { ...editInviteConfig.value },
+      allowedDomains:
+        editMode.value === EnrollmentMode.DOMAIN_RESTRICTED
+          ? [...editDomains.value]
+          : [],
+      trackSource: editTrackSource.value,
+    });
+    $q.notify({ type: "positive", message: "Enrollment policy saved" });
+  } catch {
+    // The page shows the store's error; the form keeps what was entered.
+  } finally {
+    saving.value = false;
+  }
 }
 
 // ── Invites state ──

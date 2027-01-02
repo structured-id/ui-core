@@ -69,12 +69,32 @@ const ModeChoice = {
   emits: ["update:modelValue"],
 };
 
+/** A button that, as Quasar's, drops a press while it is loading or disabled. */
+const Button = {
+  template:
+    "<button @click=\"loading || disable || $emit('click')\">{{ label }}</button>",
+  props: ["label", "loading", "disable"],
+  emits: ["click"],
+};
+
+/** An answer the test gives when it chooses. */
+function held<T>() {
+  let give!: (response: T) => void;
+  let refuse!: (error: Error) => void;
+  const answer = new Promise<{ response: T }>((resolve, reject) => {
+    give = (response) => resolve({ response });
+    refuse = reject;
+  });
+  return { answer, give, refuse };
+}
+
 async function mountPage() {
   const page = mount(EnrollmentPolicyPage, {
     global: {
       plugins: [createPinia()],
       stubs: {
         ...quasarStubs,
+        QBtn: Button,
         QOptionGroup: ModeChoice,
         QTabs: { template: "<div><slot /></div>" },
         QTab: { template: "<div />" },
@@ -144,6 +164,58 @@ describe("EnrollmentPolicyPage", () => {
     const sent = mocks.updateEnrollmentPolicy.mock.calls[0][0].policy;
     expect(sent.mode).toBe(mode);
     expect(sent.invite).toEqual({ defaultMaxUses: 5, defaultExpiryHours: 24 });
+  });
+
+  // The invites and the statistics are read after the policy. Bug prevented:
+  // the form, already holding the policy, dropped a press of Save until both
+  // answered, and said nothing.
+  it("saves while the page's other lists are still being read", async () => {
+    const policy = stored(EnrollmentMode.INVITE_ONLY);
+    mocks.getEnrollmentPolicy.mockResolvedValue({ response: policy });
+    mocks.updateEnrollmentPolicy.mockResolvedValue({ response: policy });
+    mocks.listInvites.mockReturnValueOnce(held().answer);
+    mocks.getRegistrationStats.mockReturnValueOnce(held().answer);
+    const page = await mountPage();
+
+    await save(page);
+
+    expect(mocks.updateEnrollmentPolicy).toHaveBeenCalledTimes(1);
+    expect(mocks.notify).toHaveBeenCalledWith({
+      type: "positive",
+      message: "Enrollment policy saved",
+    });
+  });
+
+  // Bug prevented: a list answering during the write freed the button, and a
+  // second press sent the policy again.
+  it("sends one update at a time, whatever else answers meanwhile", async () => {
+    const policy = stored(EnrollmentMode.INVITE_ONLY);
+    mocks.getEnrollmentPolicy.mockResolvedValue({ response: policy });
+    const invites = held();
+    const stats = held();
+    mocks.listInvites.mockReturnValueOnce(invites.answer);
+    mocks.getRegistrationStats.mockReturnValueOnce(stats.answer);
+    const first = held();
+    mocks.updateEnrollmentPolicy.mockReturnValueOnce(first.answer);
+    const page = await mountPage();
+
+    await save(page);
+    expect(mocks.updateEnrollmentPolicy).toHaveBeenCalledTimes(1);
+    invites.give({ invites: [], nextPageToken: "", totalCount: 0 });
+    stats.give({});
+    await flushPromises();
+    await save(page);
+    expect(mocks.updateEnrollmentPolicy).toHaveBeenCalledTimes(1);
+
+    // A refused write says so, claims nothing and can be tried again.
+    first.refuse(new Error("unavailable"));
+    await flushPromises();
+    expect(page.text()).toContain("unavailable");
+    expect(mocks.notify).not.toHaveBeenCalled();
+    mocks.updateEnrollmentPolicy.mockResolvedValueOnce({ response: policy });
+    await save(page);
+    expect(mocks.updateEnrollmentPolicy).toHaveBeenCalledTimes(2);
+    expect(mocks.notify).toHaveBeenCalledTimes(1);
   });
 
   // The invite's link is the installation's answer: the page it opens may be
