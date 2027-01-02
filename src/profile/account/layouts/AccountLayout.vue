@@ -36,10 +36,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { bffLogout, useAuthStore } from "../../../index";
-import { SidPasskeyPrompt } from "../../index";
+import { SidPasskeyPrompt, dropForeignPush } from "../../index";
 import { useAccountDialogs } from "../config";
 import type { AccountTab } from "../routes";
 
@@ -52,6 +52,10 @@ const tabs = computed(
   () => (route.matched[0]?.meta.accountTabs as AccountTab[] | undefined) ?? [],
 );
 const signingOut = ref(false);
+
+// A sign-in that did not end on these pages (through another provider) left
+// the check of this browser's notifications to them.
+onMounted(() => void dropForeignPush("account"));
 
 /**
  * Ends the account session at its adapter; local state is cleared only once

@@ -54,6 +54,12 @@ const SELF_SERVICE: AccountPage[] = [
     label: "Connected apps",
     component: () => import("./pages/ConsentsPage.vue"),
   },
+  {
+    path: "invitations",
+    name: "invitations",
+    label: "Invitations",
+    component: () => import("./pages/InvitationsPage.vue"),
+  },
 ];
 
 /**

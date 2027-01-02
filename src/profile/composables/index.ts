@@ -2,6 +2,7 @@ export * from "./useAuthApi";
 export * from "./useAuth";
 export * from "./useLoginSuccess";
 export * from "./useAccountApi";
+export * from "./useBrowserPush";
 export * from "./useEnrollmentApi";
 export * from "./useConsentApi";
 export * from "./useIdentityApi";

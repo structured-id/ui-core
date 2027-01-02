@@ -21,6 +21,7 @@ import {
   type LaunchAppResponse,
   type PasswordlessStatus,
   type DisablePasswordlessResponse,
+  type NotificationPreferences,
   ConsentStatus,
   ClaimType,
   ClaimConsentStatus,
@@ -29,6 +30,8 @@ import {
   LinkedAccountStatus,
 } from "@structured-id/proto/sid/v1/account/account";
 import { Timestamp } from "@structured-id/proto/google/protobuf/timestamp";
+import type { InviteDisplay } from "@structured-id/proto/sid/v1/common/types";
+import { InviteId } from "@structured-id/ids";
 import { authMeta } from "../auth";
 
 function client(): AccountServiceClient {
@@ -203,6 +206,90 @@ export async function disablePasswordless(): Promise<DisablePasswordlessResponse
     { meta: authMeta() },
   );
   return response;
+}
+
+// ── Received invitations ──
+
+/** An invitation delivered to the user, as their account lists it. */
+export interface ReceivedInvitationRef {
+  id: InviteId;
+  siteName: string;
+  applicationName: string;
+  display?: InviteDisplay;
+  /** Opens it at the inviting site, which asks there what to do. */
+  openUrl: string;
+  /** Absent for an invitation without an end. */
+  expiresAt?: Date;
+}
+
+/** Every invitation the user has received and neither ended nor dismissed. */
+export async function listReceivedInvitations(): Promise<
+  ReceivedInvitationRef[]
+> {
+  const all: ReceivedInvitationRef[] = [];
+  let pageToken = "";
+  do {
+    const { response } = await client().listReceivedInvitations(
+      { pageSize: 0, pageToken },
+      { meta: authMeta() },
+    );
+    for (const item of response.invitations) {
+      all.push({
+        id: InviteId.fromWire(item.inviteId!),
+        siteName: item.siteName,
+        applicationName: item.applicationName,
+        display: item.display,
+        openUrl: item.openUrl,
+        expiresAt: item.expiresAt && Timestamp.toDate(item.expiresAt),
+      });
+    }
+    pageToken = response.nextPageToken;
+  } while (pageToken);
+  return all;
+}
+
+/** Take the invitation off the user's list; the inviter is told nothing. */
+export async function dismissReceivedInvitation(id: InviteId): Promise<void> {
+  await client().dismissReceivedInvitation(
+    { inviteId: id.toWire() },
+    { meta: authMeta() },
+  );
+}
+
+/** The notification category of received invitations. */
+const INVITATIONS = "invitations";
+
+/** The channels of `response` invitations reach the user by; none if off. */
+function channelsOf(response: NotificationPreferences): string[] {
+  const held = response.categories.find((c) => c.category === INVITATIONS);
+  return held?.enabled ? held.channels : [];
+}
+
+/** The channels received invitations reach the user by. */
+export async function invitationChannels(): Promise<string[]> {
+  const { response } = await client().getNotificationPreferences(
+    {},
+    { meta: authMeta() },
+  );
+  return channelsOf(response);
+}
+
+/**
+ * Have received invitations reach the user by `channels` only, leaving every
+ * other category as it is. Answers what is in force then.
+ */
+export async function setInvitationChannels(
+  channels: string[],
+): Promise<string[]> {
+  const { response } = await client().updateNotificationPreferences(
+    {
+      categories: [
+        { category: INVITATIONS, enabled: true, channels, mandatory: false },
+      ],
+    },
+    { meta: authMeta() },
+  );
+  return channelsOf(response);
 }
 
 // Re-export enums

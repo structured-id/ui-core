@@ -101,6 +101,11 @@ which holds the session; the console calls the installation's `/api` in its
 browser session. Either way the page has nothing but a cookie and a CSRF
 token.
 
+The account pages can notify the user in the browser (Web Push). An
+application that mounts `accountRoutes` serves the worker that shows the
+notifications as `push-worker.js` at the pages' mount, as
+`apps/ui-profile/public/push-worker.js` does.
+
 ```bash
 cd apps/ui-profile   # or apps/ui-admin
 yarn dev             # Quasar dev server

@@ -37,6 +37,7 @@ describe("the account application's routes", () => {
       "security",
       "sessions",
       "consents",
+      "invitations",
       "directory",
     ]);
     const tabs = account.meta!.accountTabs as AccountTab[];
@@ -45,6 +46,7 @@ describe("the account application's routes", () => {
       ["security", "Security", false],
       ["sessions", "Sessions", false],
       ["consents", "Connected apps", false],
+      ["invitations", "Invitations", false],
       ["directory", "Directory", false],
     ]);
   });
