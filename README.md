@@ -101,10 +101,15 @@ which holds the session; the console calls the installation's `/api` in its
 browser session. Either way the page has nothing but a cookie and a CSRF
 token.
 
-The account pages can notify the user in the browser (Web Push). An
-application that mounts `accountRoutes` serves the worker that shows the
-notifications as `push-worker.js` at the pages' mount, as
-`apps/ui-profile/public/push-worker.js` does.
+The account pages can notify the user in the browser (Web Push). Their worker
+comes with the package, and an application that mounts `accountRoutes` serves
+it at the pages' mount with a Vite plugin, as `apps/ui-profile` does:
+
+```js
+import { accountPushWorker } from "@structured-id/ui-core/profile/account/vite";
+
+plugins: [accountPushWorker()]; // push-worker.js at the application's base
+```
 
 ```bash
 cd apps/ui-profile   # or apps/ui-admin
