@@ -32,6 +32,10 @@
     },
     "./profile/account/paths": {
       "import": "./src/profile/account/paths.ts"
+    },
+    "./profile/account/vite": {
+      "types": "./src/profile/account/vite.d.ts",
+      "import": "./src/profile/account/vite.js"
     }
   },
   "files": [

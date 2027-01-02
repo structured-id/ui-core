@@ -1,4 +1,5 @@
 import { defineConfig } from "#q-app";
+import { accountPushWorker } from "@structured-id/ui-core/profile/account/vite";
 
 export default defineConfig(() => {
   return {
@@ -25,6 +26,7 @@ export default defineConfig(() => {
           ...viteConf.resolve,
           dedupe: ["quasar", "vue", "vue-router", "pinia"],
         };
+        viteConf.plugins = [...(viteConf.plugins ?? []), accountPushWorker()];
       },
     },
 
