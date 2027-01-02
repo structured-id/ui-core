@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.1](https://github.com/structured-id/ui-core/compare/ui-admin-v0.23.0...ui-admin-v0.23.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **admin:** save enrollment policy while lists load ([#366](https://github.com/structured-id/ui-core/issues/366)) ([4771e59](https://github.com/structured-id/ui-core/commit/4771e5998e8a1e2245400aa8b75d376a723b0b33))
+
 ## [0.23.0](https://github.com/structured-id/ui-core/compare/ui-admin-v0.22.1...ui-admin-v0.23.0) (2027-01-02)
 
 
